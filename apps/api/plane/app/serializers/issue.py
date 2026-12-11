@@ -33,6 +33,7 @@ from plane.db.models import (
     Module,
     ModuleIssue,
     IssueLink,
+    IssueWorkLog,
     FileAsset,
     IssueReaction,
     CommentReaction,
@@ -611,6 +612,78 @@ class IssueLinkSerializer(BaseSerializer):
             raise serializers.ValidationError({"error": "URL already exists for this Issue"})
 
         return super().update(instance, validated_data)
+
+
+class IssueWorkLogSerializer(BaseSerializer):
+    logged_by_detail = UserLiteSerializer(read_only=True, source="logged_by")
+
+    class Meta:
+        model = IssueWorkLog
+        fields = [
+            "id",
+            "issue",
+            "project",
+            "workspace",
+            "logged_by",
+            "logged_by_detail",
+            "description",
+            "duration",
+            "created_at",
+            "updated_at",
+            "created_by",
+            "updated_by",
+        ]
+        read_only_fields = [
+            "issue",
+            "project",
+            "workspace",
+            "logged_by",
+            "created_by",
+            "updated_by",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_duration(self, value):
+        # One entry is capped at 24 hours; longer periods belong in several logs.
+        if value < 1 or value > 1440:
+            raise serializers.ValidationError("Duration must be between 1 and 1440 minutes.")
+        return value
+
+
+class WorkLogTimesheetIssueSerializer(BaseSerializer):
+    """Just enough of a work item to identify the row in a timesheet."""
+
+    class Meta:
+        model = Issue
+        fields = ["id", "name", "sequence_id", "project_id"]
+        read_only_fields = fields
+
+
+class IssueWorkLogTimesheetSerializer(BaseSerializer):
+    """A worklog enriched for the workspace timesheet (who, where, which item)."""
+
+    logged_by_detail = UserLiteSerializer(read_only=True, source="logged_by")
+    project_detail = ProjectLiteSerializer(read_only=True, source="project")
+    issue_detail = WorkLogTimesheetIssueSerializer(read_only=True, source="issue")
+
+    class Meta:
+        model = IssueWorkLog
+        fields = [
+            "id",
+            "issue",
+            "issue_detail",
+            "project",
+            "project_detail",
+            "workspace",
+            "logged_by",
+            "logged_by_detail",
+            "description",
+            "duration",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
 
 
 class IssueLinkLiteSerializer(BaseSerializer):

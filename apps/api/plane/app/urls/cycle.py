@@ -15,6 +15,7 @@ from plane.app.views import (
     TransferCycleIssueEndpoint,
     CycleUserPropertiesEndpoint,
     CycleArchiveUnarchiveEndpoint,
+    CycleAutomationViewSet,
 )
 
 
@@ -102,5 +103,15 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/cycles/<uuid:cycle_id>/analytics/",
         CycleAnalyticsEndpoint.as_view(),
         name="project-cycle",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/cycle-automation/",
+        CycleAutomationViewSet.as_view({"get": "list", "post": "create"}),
+        name="project-cycle-automation",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/cycle-automation/<uuid:pk>/",
+        CycleAutomationViewSet.as_view({"patch": "partial_update", "delete": "destroy"}),
+        name="project-cycle-automation",
     ),
 ]

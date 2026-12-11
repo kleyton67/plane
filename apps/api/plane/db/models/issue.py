@@ -384,6 +384,35 @@ class IssueLink(ProjectBaseModel):
         return f"{self.issue.name} {self.url}"
 
 
+class IssueWorkLog(ProjectBaseModel):
+    """Time logged by a project member on a work item.
+
+    ``duration`` is stored in minutes so the API stays independent from how the
+    client renders the value (hours/minutes, timer, timesheet).
+    """
+
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE, related_name="worklogs")
+    logged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="worklogs",
+    )
+    description = models.TextField(blank=True)
+    duration = models.IntegerField(default=0, verbose_name="Duration in minutes")
+
+    class Meta:
+        verbose_name = "Issue Work Log"
+        verbose_name_plural = "Issue Work Logs"
+        db_table = "issue_worklogs"
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=["issue", "logged_by"], name="issue_worklog_issue_user_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.issue.name} {self.logged_by.email}"
+
+
 def get_upload_path(instance, filename):
     filename = sanitize_filename(filename) or uuid4().hex
     return f"{instance.workspace.id}/{uuid4().hex}-{filename}"

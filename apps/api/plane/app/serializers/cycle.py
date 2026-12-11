@@ -8,7 +8,7 @@ from rest_framework import serializers
 # Module imports
 from .base import BaseSerializer
 from .issue import IssueStateSerializer
-from plane.db.models import Cycle, CycleIssue, CycleUserProperties
+from plane.db.models import Cycle, CycleAutomation, CycleIssue, CycleUserProperties
 from plane.utils.timezone_converter import convert_to_utc
 
 
@@ -115,3 +115,42 @@ class CycleUserPropertiesSerializer(BaseSerializer):
         model = CycleUserProperties
         fields = "__all__"
         read_only_fields = ["workspace", "project", "cycle", "user"]
+
+
+class CycleAutomationSerializer(BaseSerializer):
+    class Meta:
+        model = CycleAutomation
+        fields = [
+            "id",
+            "name",
+            "interval_days",
+            "next_run_at",
+            "sequence",
+            "last_run_at",
+            "is_enabled",
+            "project",
+            "workspace",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "next_run_at",
+            "sequence",
+            "last_run_at",
+            "project",
+            "workspace",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Cycle title is required.")
+        return value
+
+    def validate_interval_days(self, value):
+        # A cycle longer than a year is almost certainly a typo.
+        if value < 1 or value > 365:
+            raise serializers.ValidationError("Interval must be between 1 and 365 days.")
+        return value

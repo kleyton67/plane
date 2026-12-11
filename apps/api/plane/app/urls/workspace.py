@@ -36,6 +36,7 @@ from plane.app.views import (
     WorkspaceHomePreferenceViewSet,
     WorkspaceStickyViewSet,
     WorkspaceUserPreferenceViewSet,
+    WorkspaceWorkLogViewSet,
 )
 
 
@@ -256,5 +257,16 @@ urlpatterns = [
         "workspaces/<str:slug>/sidebar-preferences/",
         WorkspaceUserPreferenceViewSet.as_view(),
         name="workspace-user-preference",
+    ),
+    # Worklogs / timesheets
+    path(
+        "workspaces/<str:slug>/worklogs/",
+        WorkspaceWorkLogViewSet.as_view({"get": "list"}),
+        name="workspace-worklogs",
+    ),
+    path(
+        "workspaces/<str:slug>/worklogs/summary/",
+        WorkspaceWorkLogViewSet.as_view({"get": "summary"}),
+        name="workspace-worklogs-summary",
     ),
 ]

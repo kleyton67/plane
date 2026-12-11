@@ -68,6 +68,21 @@ class PageSerializer(BaseSerializer):
             "updated_by",
         ]
 
+    def validate_parent(self, value):
+        """A page may only be nested under a page of the same project it can read."""
+        if value is None:
+            return value
+        project_id = self.context.get("project_id")
+        if (
+            project_id
+            and not ProjectPage.objects.filter(page=value, project_id=project_id, deleted_at__isnull=True).exists()
+        ):
+            raise serializers.ValidationError("Parent page must belong to the same project.")
+        owned_by_id = self.context.get("owned_by_id")
+        if owned_by_id and value.access == Page.PRIVATE_ACCESS and str(value.owned_by_id) != str(owned_by_id):
+            raise serializers.ValidationError("Parent page must be accessible.")
+        return value
+
     def create(self, validated_data):
         labels = validated_data.pop("labels", None)
         project_id = self.context["project_id"]

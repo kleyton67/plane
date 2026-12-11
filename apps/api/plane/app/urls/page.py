@@ -26,9 +26,19 @@ urlpatterns = [
         name="project-pages",
     ),
     path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/pages/tree/",
+        PageViewSet.as_view({"get": "tree"}),
+        name="project-pages-tree",
+    ),
+    path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/pages/<uuid:page_id>/",
         PageViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"}),
         name="project-pages",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/pages/<uuid:page_id>/reparent/",
+        PageViewSet.as_view({"post": "reparent"}),
+        name="project-page-reparent",
     ),
     # favorite pages
     path(

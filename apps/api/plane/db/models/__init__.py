@@ -6,7 +6,7 @@ from .analytic import AnalyticView
 from .api import APIActivityLog, APIToken
 from .asset import FileAsset
 from .base import BaseModel
-from .cycle import Cycle, CycleIssue, CycleUserProperties
+from .cycle import Cycle, CycleAutomation, CycleIssue, CycleUserProperties
 from .deploy_board import DeployBoard
 from .draft import (
     DraftIssue,
@@ -45,6 +45,7 @@ from .issue import (
     IssueVote,
     IssueVersion,
     IssueDescriptionVersion,
+    IssueWorkLog,
 )
 from .module import Module, ModuleIssue, ModuleLink, ModuleMember, ModuleUserProperties
 from .notification import EmailNotificationLog, Notification, UserNotificationPreference

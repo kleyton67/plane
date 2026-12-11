@@ -8,7 +8,8 @@ import { useEffect, useState } from "react";
 import { mutate } from "swr";
 // types
 import { setToast } from "@plane/blocks/toast";
-import type { CycleDateCheckData, ICycle, TCycleTabOptions } from "@plane/types";
+import { useTranslation } from "@plane/i18n";
+import type { CycleDateCheckData, ICycle, TCycleAutomationInput, TCycleTabOptions } from "@plane/types";
 // ui
 import { Dialog, DialogContent } from "@makeplane/propel/components/dialog";
 // hooks
@@ -20,6 +21,7 @@ import { usePlatformOS } from "@/hooks/use-platform-os";
 // services
 import { CycleService } from "@/services/cycle.service";
 // local imports
+import type { TCycleFormValues } from "./form";
 import { CycleForm } from "./form";
 
 type CycleModalProps = {
@@ -37,6 +39,8 @@ export function CycleCreateUpdateModal(props: CycleModalProps) {
   const { isOpen, handleClose, data, workspaceSlug, projectId } = props;
   // states
   const [activeProject, setActiveProject] = useState<string | null>(null);
+  // translation
+  const { t } = useTranslation();
   // store hooks
   const { workspaceProjectIds } = useProject();
   const { createCycle, updateCycleDetails } = useCycle();
@@ -44,75 +48,88 @@ export function CycleCreateUpdateModal(props: CycleModalProps) {
 
   const { setValue: setCycleTab } = useLocalStorage<TCycleTabOptions>("cycle_tab", "active");
 
-  const handleCreateCycle = async (payload: Partial<ICycle>) => {
+  const handleCreateCycle = async (payload: Partial<ICycle>, automation?: TCycleAutomationInput) => {
     if (!workspaceSlug || !projectId) return;
 
     const selectedProjectId = payload.project_id ?? projectId.toString();
-    await createCycle(workspaceSlug, selectedProjectId, payload)
-      .then((_res) => {
-        // mutate when the current cycle creation is active
-        if (payload.start_date && payload.end_date) {
-          const currentDate = new Date();
-          const cycleStartDate = new Date(payload.start_date);
-          const cycleEndDate = new Date(payload.end_date);
-          if (currentDate >= cycleStartDate && currentDate <= cycleEndDate) {
-            mutate(`PROJECT_ACTIVE_CYCLE_${selectedProjectId}`);
-          }
-        }
+    try {
+      await createCycle(workspaceSlug, selectedProjectId, payload);
 
-        setToast({
-          type: "success",
-          title: "Success!",
-          message: "Cycle created successfully.",
-        });
-      })
-      .catch((err) => {
-        setToast({
-          type: "error",
-          title: "Error!",
-          message: err?.detail ?? "Error in creating cycle. Please try again.",
-        });
+      // mutate when the current cycle creation is active
+      if (payload.start_date && payload.end_date) {
+        const currentDate = new Date();
+        const cycleStartDate = new Date(payload.start_date);
+        const cycleEndDate = new Date(payload.end_date);
+        if (currentDate >= cycleStartDate && currentDate <= cycleEndDate) {
+          mutate(`PROJECT_ACTIVE_CYCLE_${selectedProjectId}`);
+        }
+      }
+
+      setToast({
+        type: "success",
+        title: "Success!",
+        message: "Cycle created successfully.",
       });
+
+      // The cycle exists at this point; a failing schedule must not hide it.
+      if (automation) {
+        try {
+          await cycleService.saveCycleAutomation(workspaceSlug, selectedProjectId, automation);
+          setToast({
+            type: "success",
+            title: t("common.success"),
+            message: t("project_settings.cycles.auto_schedule.toast.save.success.message_create"),
+          });
+        } catch {
+          setToast({
+            type: "error",
+            title: t("common.error"),
+            message: t("project_settings.cycles.auto_schedule.toast.save.error.message_create"),
+          });
+        }
+      }
+    } catch (err) {
+      setToast({
+        type: "error",
+        title: "Error!",
+        message: (err as { detail?: string })?.detail ?? "Error in creating cycle. Please try again.",
+      });
+    }
   };
 
   const handleUpdateCycle = async (cycleId: string, payload: Partial<ICycle>) => {
     if (!workspaceSlug || !projectId) return;
 
     const selectedProjectId = payload.project_id ?? projectId.toString();
-    await updateCycleDetails(workspaceSlug, selectedProjectId, cycleId, payload)
-      .then((_res) => {
-        setToast({
-          type: "success",
-          title: "Success!",
-          message: "Cycle updated successfully.",
-        });
-      })
-      .catch((err) => {
-        setToast({
-          type: "error",
-          title: "Error!",
-          message: err?.detail ?? "Error in updating cycle. Please try again.",
-        });
+    try {
+      await updateCycleDetails(workspaceSlug, selectedProjectId, cycleId, payload);
+      setToast({
+        type: "success",
+        title: "Success!",
+        message: "Cycle updated successfully.",
       });
+    } catch (err) {
+      setToast({
+        type: "error",
+        title: "Error!",
+        message: (err as { detail?: string })?.detail ?? "Error in updating cycle. Please try again.",
+      });
+    }
   };
 
-  const dateChecker = async (projectId: string, payload: CycleDateCheckData) => {
-    let status = false;
-
-    await cycleService.cycleDateCheck(workspaceSlug, projectId, payload).then((res) => {
-      status = res.status;
-    });
-
-    return status;
+  const dateChecker = async (targetProjectId: string, payload: CycleDateCheckData) => {
+    const response = await cycleService.cycleDateCheck(workspaceSlug, targetProjectId, payload);
+    return response.status;
   };
 
-  const handleFormSubmit = async (formData: Partial<ICycle>) => {
+  const handleFormSubmit = async (formData: TCycleFormValues) => {
     if (!workspaceSlug || !projectId) return;
 
+    const { automation, ...cycleFormData } = formData;
     const payload: Partial<ICycle> = {
-      ...formData,
-      start_date: renderFormattedPayloadDate(formData.start_date) ?? null,
-      end_date: renderFormattedPayloadDate(formData.end_date) ?? null,
+      ...cycleFormData,
+      start_date: renderFormattedPayloadDate(cycleFormData.start_date) ?? null,
+      end_date: renderFormattedPayloadDate(cycleFormData.end_date) ?? null,
     };
 
     let isDateValid: boolean = true;
@@ -143,9 +160,8 @@ export function CycleCreateUpdateModal(props: CycleModalProps) {
     if (isDateValid) {
       if (data?.id) await handleUpdateCycle(data.id, payload);
       else {
-        await handleCreateCycle(payload).then(() => {
-          setCycleTab("all");
-        });
+        await handleCreateCycle(payload, automation);
+        setCycleTab("all");
       }
       handleClose();
     } else

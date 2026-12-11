@@ -9,6 +9,8 @@ import { API_BASE_URL } from "@plane/constants";
 import type {
   CycleDateCheckData,
   ICycle,
+  TCycleAutomation,
+  TCycleAutomationInput,
   TIssuesResponse,
   IWorkspaceActiveCyclesResponse,
   TCycleDistribution,
@@ -192,6 +194,47 @@ export class CycleService extends APIService {
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;
+      });
+  }
+
+  async fetchCycleAutomation(workspaceSlug: string, projectId: string): Promise<TCycleAutomation | null> {
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/cycle-automation/`)
+      .then((res) => res?.data?.[0] ?? null)
+      .catch((err) => {
+        throw err?.response?.data;
+      });
+  }
+
+  async saveCycleAutomation(
+    workspaceSlug: string,
+    projectId: string,
+    data: TCycleAutomationInput
+  ): Promise<TCycleAutomation> {
+    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/cycle-automation/`, data)
+      .then((res) => res?.data)
+      .catch((err) => {
+        throw err?.response?.data;
+      });
+  }
+
+  async updateCycleAutomation(
+    workspaceSlug: string,
+    projectId: string,
+    automationId: string,
+    data: Partial<TCycleAutomationInput>
+  ): Promise<TCycleAutomation> {
+    return this.patch(`/api/workspaces/${workspaceSlug}/projects/${projectId}/cycle-automation/${automationId}/`, data)
+      .then((res) => res?.data)
+      .catch((err) => {
+        throw err?.response?.data;
+      });
+  }
+
+  async deleteCycleAutomation(workspaceSlug: string, projectId: string, automationId: string): Promise<void> {
+    return this.delete(`/api/workspaces/${workspaceSlug}/projects/${projectId}/cycle-automation/${automationId}/`)
+      .then((res) => res?.data)
+      .catch((err) => {
+        throw err?.response?.data;
       });
   }
 }

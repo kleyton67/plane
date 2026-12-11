@@ -15,6 +15,7 @@ import type {
   TIssueReaction,
   TIssueRelationTypes,
   TIssueServiceType,
+  TIssueWorkLog,
   TWorkItemWidgets,
 } from "@plane/types";
 // plane web store
@@ -39,6 +40,8 @@ import { IssueSubIssuesStore } from "./sub_issues.store";
 import type { IIssueSubIssuesStore, IIssueSubIssuesStoreActions } from "./sub_issues.store";
 import { IssueSubscriptionStore } from "./subscription.store";
 import type { IIssueSubscriptionStore, IIssueSubscriptionStoreActions } from "./subscription.store";
+import { IssueWorkLogStore } from "./worklog.store";
+import type { IIssueWorkLogStore, IIssueWorkLogStoreActions } from "./worklog.store";
 
 export type TPeekIssue = {
   workspaceSlug: string;
@@ -71,7 +74,8 @@ export interface IIssueDetail
     IIssueRelationStoreActions,
     IIssueActivityStoreActions,
     IIssueCommentStoreActions,
-    IIssueCommentReactionStoreActions {
+    IIssueCommentReactionStoreActions,
+    IIssueWorkLogStoreActions {
   // observables
   peekIssue: TPeekIssue | undefined;
   relationKey: TIssueRelationTypes | null;
@@ -120,6 +124,7 @@ export interface IIssueDetail
   link: IIssueLinkStore;
   subscription: IIssueSubscriptionStore;
   relation: IIssueRelationStore;
+  worklog: IIssueWorkLogStore;
 }
 
 export class IssueDetail implements IIssueDetail {
@@ -163,6 +168,7 @@ export class IssueDetail implements IIssueDetail {
   activity: IIssueActivityStore;
   comment: IIssueCommentStore;
   commentReaction: IIssueCommentReactionStore;
+  worklog: IIssueWorkLogStore;
 
   constructor(rootStore: IIssueRootStore, serviceType: TIssueServiceType) {
     makeObservable(this, {
@@ -215,6 +221,7 @@ export class IssueDetail implements IIssueDetail {
     this.link = new IssueLinkStore(this, serviceType);
     this.subscription = new IssueSubscriptionStore(this, serviceType);
     this.relation = new IssueRelationStore(this);
+    this.worklog = new IssueWorkLogStore(this, serviceType);
   }
 
   // computed
@@ -255,8 +262,8 @@ export class IssueDetail implements IIssueDetail {
     this.openWidgets = state;
     if (this.lastWidgetAction) this.lastWidgetAction = null;
   };
-  setLastWidgetAction = (action: TWorkItemWidgets) => {
-    this.openWidgets = [action];
+  setLastWidgetAction = (widgetAction: TWorkItemWidgets) => {
+    this.openWidgets = [widgetAction];
   };
   toggleOpenWidget = (state: TWorkItemWidgets) => {
     if (this.openWidgets && this.openWidgets.includes(state))
@@ -331,6 +338,26 @@ export class IssueDetail implements IIssueDetail {
   ) => this.link.updateLink(workspaceSlug, projectId, issueId, linkId, data);
   removeLink = async (workspaceSlug: string, projectId: string, issueId: string, linkId: string) =>
     this.link.removeLink(workspaceSlug, projectId, issueId, linkId);
+
+  // worklogs
+  addWorkLogs = (issueId: string, worklogs: TIssueWorkLog[]) => this.worklog.addWorkLogs(issueId, worklogs);
+  fetchWorkLogs = async (workspaceSlug: string, projectId: string, issueId: string) =>
+    this.worklog.fetchWorkLogs(workspaceSlug, projectId, issueId);
+  createWorkLog = async (
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    data: { duration: number; description?: string }
+  ) => this.worklog.createWorkLog(workspaceSlug, projectId, issueId, data);
+  updateWorkLog = async (
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    worklogId: string,
+    data: { duration?: number; description?: string }
+  ) => this.worklog.updateWorkLog(workspaceSlug, projectId, issueId, worklogId, data);
+  removeWorkLog = async (workspaceSlug: string, projectId: string, issueId: string, worklogId: string) =>
+    this.worklog.removeWorkLog(workspaceSlug, projectId, issueId, worklogId);
 
   // sub issues
   fetchSubIssues = async (workspaceSlug: string, projectId: string, issueId: string) =>

@@ -87,7 +87,7 @@ class PageViewSet(BaseViewSet):
             entity_identifier=OuterRef("pk"),
             workspace__slug=self.kwargs.get("slug"),
         )
-        return self.filter_queryset(
+        queryset = (
             super()
             .get_queryset()
             .filter(workspace__slug=self.kwargs.get("slug"))
@@ -96,9 +96,14 @@ class PageViewSet(BaseViewSet):
                 projects__project_projectmember__is_active=True,
                 projects__archived_at__isnull=True,
             )
-            .filter(parent__isnull=True)
             .filter(Q(owned_by=self.request.user) | Q(access=0))
-            .prefetch_related("projects")
+        )
+        # Only the list surfaces are root-scoped; a child page must stay
+        # retrievable (detail, lock, archive) and the tree needs every page.
+        if self.action in ("list", "summary"):
+            queryset = queryset.filter(parent__isnull=True)
+        return self.filter_queryset(
+            queryset.prefetch_related("projects")
             .select_related("workspace")
             .select_related("owned_by")
             .annotate(is_favorite=Exists(subquery))
@@ -141,6 +146,62 @@ class PageViewSet(BaseViewSet):
             .filter(project=True)
             .distinct()
         )
+
+    def tree(self, request, slug, project_id):
+        """Every page of the project with its parent, for the pages tree.
+
+        Ordered by parent and sort order; the client groups by `parent` and keeps
+        this order, so the tree matches what the list shows for the roots.
+        """
+        pages = (
+            self.get_queryset().filter(archived_at__isnull=True).order_by("parent_id", "sort_order", "created_at", "id")
+        )
+        return Response(PageSerializer(pages, many=True).data, status=status.HTTP_200_OK)
+
+    def reparent(self, request, slug, project_id, page_id):
+        """Re-parent and re-order a page inside its project."""
+        page = Page.objects.filter(pk=page_id, workspace__slug=slug, projects__id=project_id).first()
+        if not page:
+            return Response({"error": "Page not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        # Re-parenting decides which pages an archive cascades to, so it follows the
+        # same rule as the update endpoint: only the owner or an admin may move it.
+        if (
+            request.user.id != page.owned_by_id
+            and ProjectMember.objects.filter(
+                project_id=project_id, member=request.user, is_active=True, role__lte=15
+            ).exists()
+        ):
+            return Response(
+                {"error": "Only the owner or admin can move the page"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        parent_id = request.data.get("parent_id") or None
+        parent = None
+        if parent_id:
+            parent = Page.objects.filter(pk=parent_id, workspace__slug=slug, projects__id=project_id).first()
+            if not parent or parent.archived_at:
+                return Response({"error": "Parent page not found."}, status=status.HTTP_400_BAD_REQUEST)
+            if parent.access == Page.PRIVATE_ACCESS and parent.owned_by_id != request.user.id:
+                return Response({"error": "Parent page not found."}, status=status.HTTP_400_BAD_REQUEST)
+            if str(parent.id) == str(page.id):
+                return Response({"error": "A page cannot be its own parent."}, status=status.HTTP_400_BAD_REQUEST)
+            # Walk up so a page cannot be moved under one of its own descendants.
+            ancestor = parent
+            while ancestor is not None:
+                if str(ancestor.id) == str(page.id):
+                    return Response(
+                        {"error": "A page cannot be moved under its own descendant."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                ancestor = ancestor.parent
+
+        sort_order = request.data.get("sort_order", page.sort_order)
+        page.parent = parent
+        page.sort_order = sort_order
+        page.save(update_fields=["parent", "sort_order"])
+        return Response(PageSerializer(page).data, status=status.HTTP_200_OK)
 
     def create(self, request, slug, project_id):
         serializer = PageSerializer(

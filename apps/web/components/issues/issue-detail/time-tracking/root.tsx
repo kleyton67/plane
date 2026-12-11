@@ -1,0 +1,201 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
+import { useEffect, useState } from "react";
+import { observer } from "mobx-react";
+// plane imports
+import { Button } from "@makeplane/propel/components/button";
+import { Icon } from "@makeplane/propel/components/icon";
+import { IconButton } from "@makeplane/propel/components/icon-button";
+import { Tooltip } from "@makeplane/propel/components/tooltip";
+import { TimeTrackingOutline } from "@makeplane/propel/icons";
+import { setToast } from "@plane/blocks/toast";
+import { useTranslation } from "@plane/i18n";
+import { formatDuration } from "@plane/utils";
+// hooks
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
+import { useProject } from "@/hooks/store/use-project";
+// local imports
+import { WorkLogFormModal } from "./worklog-form-modal";
+import { WorkLogItem } from "./worklog-item";
+
+type Props = {
+  workspaceSlug: string;
+  projectId: string;
+  issueId: string;
+  disabled?: boolean;
+};
+
+export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
+  const { workspaceSlug, projectId, issueId, disabled = false } = props;
+  // i18n
+  const { t } = useTranslation();
+  // hooks
+  const { getProjectById } = useProject();
+  const {
+    worklog: { fetchWorkLogs, getWorkLogsByIssueId, getWorkLogById, createWorkLog, updateWorkLog },
+  } = useIssueDetail();
+  // states
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingWorkLogId, setEditingWorkLogId] = useState<string | null>(null);
+  const [initialDuration, setInitialDuration] = useState(0);
+  const [initialDescription, setInitialDescription] = useState("");
+  const [timerStartedAt, setTimerStartedAt] = useState<number | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  // derived values
+  const isTimeTrackingEnabled = !!getProjectById(projectId)?.is_time_tracking_enabled;
+  const worklogIds = getWorkLogsByIssueId(issueId) ?? [];
+  const totalMinutes = worklogIds.reduce((total, id) => total + (getWorkLogById(id)?.duration ?? 0), 0);
+  const timerStorageKey = `plane-worklog-timer-${workspaceSlug}-${projectId}-${issueId}`;
+
+  useEffect(() => {
+    if (!isTimeTrackingEnabled) return;
+    void fetchWorkLogs(workspaceSlug, projectId, issueId);
+  }, [fetchWorkLogs, isTimeTrackingEnabled, issueId, projectId, workspaceSlug]);
+
+  // Restore a timer that was running before a reload. It lives in the browser only;
+  // the server receives the resulting entry when the member stops it.
+  useEffect(() => {
+    const stored = window.localStorage.getItem(timerStorageKey);
+    if (!stored) return;
+    const startedAt = Number(stored);
+    if (Number.isFinite(startedAt)) setTimerStartedAt(startedAt);
+  }, [timerStorageKey]);
+
+  useEffect(() => {
+    if (!timerStartedAt) {
+      setElapsedSeconds(0);
+      return;
+    }
+    const tick = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - timerStartedAt) / 1000)));
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [timerStartedAt]);
+
+  const openCreateModal = () => {
+    setEditingWorkLogId(null);
+    setInitialDuration(0);
+    setInitialDescription("");
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (worklogId: string) => {
+    const worklog = getWorkLogById(worklogId);
+    if (!worklog) return;
+    setEditingWorkLogId(worklogId);
+    setInitialDuration(worklog.duration);
+    setInitialDescription(worklog.description);
+    setIsModalOpen(true);
+  };
+
+  const handleStartTimer = () => {
+    const startedAt = Date.now();
+    window.localStorage.setItem(timerStorageKey, String(startedAt));
+    setTimerStartedAt(startedAt);
+  };
+
+  const handleStopTimer = () => {
+    if (!timerStartedAt) return;
+    const minutes = Math.max(1, Math.round((Date.now() - timerStartedAt) / 60000));
+    window.localStorage.removeItem(timerStorageKey);
+    setTimerStartedAt(null);
+    setEditingWorkLogId(null);
+    setInitialDuration(minutes);
+    setInitialDescription("");
+    setIsModalOpen(true);
+  };
+
+  const handleSubmit = async (data: { duration: number; description: string }) => {
+    try {
+      if (editingWorkLogId) await updateWorkLog(workspaceSlug, projectId, issueId, editingWorkLogId, data);
+      else await createWorkLog(workspaceSlug, projectId, issueId, data);
+      setToast({
+        type: "success",
+        title: t("common.success"),
+        message: editingWorkLogId
+          ? t("entity.update.success", { entity: t("common.worklogs") })
+          : t("entity.add.success", { entity: t("common.worklogs") }),
+      });
+    } catch {
+      setToast({
+        type: "error",
+        title: t("common.error"),
+        message: t("common.errors.default.message"),
+      });
+      throw new Error("Failed to save worklog");
+    }
+  };
+
+  if (!isTimeTrackingEnabled) return null;
+
+  return (
+    <div className="flex w-full flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h5 className="text-body-sm-semibold text-primary">{t("time_tracking")}</h5>
+        <span className="text-caption-sm-regular text-tertiary">
+          {totalMinutes > 0 ? formatDuration(totalMinutes * 60) : ""}
+        </span>
+      </div>
+
+      {!disabled && (
+        <div className="flex items-center gap-2">
+          <Tooltip label={t("time_tracking")}>
+            <IconButton
+              type="button"
+              variant={timerStartedAt ? "primary" : "ghost"}
+              size="sm"
+              aria-label={t("time_tracking")}
+              icon={<Icon icon={TimeTrackingOutline} />}
+              onClick={timerStartedAt ? handleStopTimer : handleStartTimer}
+            />
+          </Tooltip>
+          {timerStartedAt && (
+            <span className="text-caption-sm-medium text-primary">{formatDuration(elapsedSeconds)}</span>
+          )}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            stretch="auto"
+            label={t("common.add")}
+            onClick={openCreateModal}
+          />
+        </div>
+      )}
+
+      {worklogIds.length > 0 ? (
+        <div className="flex flex-col divide-y divide-subtle">
+          {worklogIds.map((worklogId) => (
+            <WorkLogItem
+              key={worklogId}
+              workspaceSlug={workspaceSlug}
+              projectId={projectId}
+              issueId={issueId}
+              worklogId={worklogId}
+              disabled={disabled}
+              onEdit={openEditModal}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="text-caption-sm-regular text-tertiary">{t("activity_empty_state.no_worklogs")}</p>
+      )}
+
+      <WorkLogFormModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingWorkLogId(null);
+        }}
+        onSubmit={handleSubmit}
+        initialDuration={initialDuration}
+        initialDescription={initialDescription}
+        isEditing={!!editingWorkLogId}
+      />
+    </div>
+  );
+});

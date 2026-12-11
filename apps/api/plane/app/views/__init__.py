@@ -82,6 +82,7 @@ from .workspace.module import WorkspaceModulesEndpoint
 from .workspace.cycle import WorkspaceCyclesEndpoint
 from .workspace.quick_link import QuickLinkViewSet
 from .workspace.sticky import WorkspaceStickyViewSet
+from .workspace.worklog import WorkspaceWorkLogViewSet
 
 from .state.base import StateViewSet, IntakeStateEndpoint
 from .view.base import (
@@ -99,6 +100,7 @@ from .cycle.base import (
     CycleAnalyticsEndpoint,
     CycleProgressEndpoint,
 )
+from .cycle.automation import CycleAutomationViewSet
 from .cycle.issue import CycleIssueViewSet
 from .cycle.archive import CycleArchiveUnarchiveEndpoint
 
@@ -143,6 +145,8 @@ from .issue.comment import IssueCommentViewSet, CommentReactionViewSet
 from .issue.label import LabelViewSet, BulkCreateIssueLabelsEndpoint
 
 from .issue.link import IssueLinkViewSet
+
+from .issue.worklog import IssueWorkLogViewSet
 
 from .issue.relation import IssueRelationViewSet
 

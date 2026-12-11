@@ -34,6 +34,7 @@ import { IssueLabel } from "./label";
 import { IssueModuleSelect } from "./module-select";
 import type { TIssueOperations } from "./root";
 import { IssueDetailSidebarGroup } from "./sidebar-group";
+import { IssueWorkLogs } from "./time-tracking";
 
 type Props = {
   workspaceSlug: string;
@@ -143,6 +144,13 @@ export const IssueDetailSidebarSections = observer(function IssueDetailSidebarSe
             </SidebarPropertyListItem>
           )}
         </IssueDetailSidebarGroup>
+
+        {projectDetails?.is_time_tracking_enabled && (
+          <>
+            <div className="w-full border-t border-subtle" />
+            <IssueWorkLogs workspaceSlug={workspaceSlug} projectId={projectId} issueId={issueId} disabled={disabled} />
+          </>
+        )}
 
         {hasProjectStructureProperties && (
           <>

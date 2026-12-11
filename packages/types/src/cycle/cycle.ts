@@ -156,3 +156,26 @@ export type TProgressChartData = {
   ideal: number;
   actual: number;
 }[];
+
+/** Recurring cycle configuration of a project. */
+export type TCycleAutomation = {
+  id: string;
+  /** Title prefix; generated cycles are named `<name> - <sequence>`. */
+  name: string;
+  interval_days: number;
+  next_run_at: string;
+  /** Id carried by the last generated cycle, embedded in its name. */
+  sequence: number;
+  last_run_at: string | null;
+  is_enabled: boolean;
+  project: string;
+  workspace: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TCycleAutomationInput = {
+  name: string;
+  interval_days: number;
+  is_enabled?: boolean;
+};

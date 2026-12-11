@@ -155,3 +155,36 @@ class CycleUserProperties(ProjectBaseModel):
 
     def __str__(self):
         return f"{self.cycle.name} {self.user.email}"
+
+
+class CycleAutomation(ProjectBaseModel):
+    """Recurring cycle creation for one project.
+
+    ``name`` is the title prefix: every cycle the automation creates is named
+    ``<name> - <sequence>`` so each one carries its own id. ``next_run_at`` is
+    the start of the next cycle and is advanced by ``interval_days`` whenever a
+    cycle is created.
+    """
+
+    name = models.CharField(max_length=255, default="Cycle")
+    interval_days = models.PositiveIntegerField(default=7)
+    next_run_at = models.DateTimeField()
+    sequence = models.PositiveIntegerField(default=0)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    is_enabled = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "Cycle Automation"
+        verbose_name_plural = "Cycle Automations"
+        db_table = "cycle_automations"
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="cycle_automation_unique_project_when_deleted_at_null",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} <{self.project.name}>"

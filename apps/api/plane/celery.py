@@ -66,6 +66,10 @@ app.conf.beat_schedule = {
         "task": "plane.bgtasks.issue_automation_task.archive_and_close_old_issues",
         "schedule": crontab(hour=1, minute=0),  # UTC 01:00
     },
+    "check-every-day-to-create-scheduled-cycles": {
+        "task": "plane.bgtasks.cycle_automation_task.create_scheduled_cycles",
+        "schedule": crontab(hour=1, minute=15),  # UTC 01:15
+    },
     "check-every-day-to-delete_exporter_history": {
         "task": "plane.bgtasks.exporter_expired_task.delete_old_s3_link",
         "schedule": crontab(hour=1, minute=30),  # UTC 01:30

@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 // plane imports
 import {
@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@makeplane/propel/components/dialog";
 import { InputField } from "@makeplane/propel/components/input-field";
+import { Switch } from "@makeplane/propel/components/switch";
 import { TextAreaField } from "@makeplane/propel/components/text-area-field";
 import { ETabIndices } from "@plane/constants";
 // types
@@ -23,7 +24,7 @@ import { useTranslation } from "@plane/i18n";
 import { DateRangeSelect } from "@plane/blocks/property-select";
 import { Button } from "@makeplane/propel/components/button";
 import { CalendarOutline } from "@makeplane/propel/icons";
-import type { ICycle } from "@plane/types";
+import type { ICycle, TCycleAutomationInput } from "@plane/types";
 import { getDate, renderFormattedPayloadDate, getTabIndex } from "@plane/utils";
 // components
 import { ProjectSelect } from "@/components/dropdowns/project/project-select";
@@ -31,8 +32,11 @@ import { ProjectSelect } from "@/components/dropdowns/project/project-select";
 import { useUserProfile } from "@/hooks/store/user";
 import { useUser } from "@/hooks/store/user/user-user";
 
+/** A cycle payload with the optional recurring configuration of the create modal. */
+export type TCycleFormValues = Partial<ICycle> & { automation?: TCycleAutomationInput };
+
 type Props = {
-  handleFormSubmit: (values: Partial<ICycle>) => Promise<void>;
+  handleFormSubmit: (values: TCycleFormValues) => Promise<void>;
   handleClose: () => void;
   status: boolean;
   projectId: string;
@@ -71,6 +75,13 @@ export function CycleForm(props: Props) {
     },
   });
 
+  // states
+  // Automating only applies when creating: an existing cycle is not a schedule.
+  const [automationEnabled, setAutomationEnabled] = useState(false);
+  const [automationName, setAutomationName] = useState("Cycle");
+  const [automationIntervalDays, setAutomationIntervalDays] = useState(7);
+  const [automationError, setAutomationError] = useState<string | undefined>(undefined);
+
   const { getIndex } = getTabIndex(ETabIndices.PROJECT_CYCLE, isMobile);
 
   useEffect(() => {
@@ -78,10 +89,39 @@ export function CycleForm(props: Props) {
       ...defaultValues,
       ...data,
     });
+    setAutomationEnabled(false);
+    setAutomationName("Cycle");
+    setAutomationIntervalDays(7);
+    setAutomationError(undefined);
   }, [data, reset]);
 
+  const handleAutomationSubmit = (formData: ICycle) => {
+    if (!automationEnabled) {
+      setAutomationError(undefined);
+      return handleFormSubmit(formData);
+    }
+
+    if (!automationName.trim()) {
+      setAutomationError(t("project_settings.cycles.auto_schedule.form.cycle_title.validation.required"));
+      return;
+    }
+    if (!Number.isFinite(automationIntervalDays) || automationIntervalDays < 1) {
+      setAutomationError(t("project_settings.cycles.auto_schedule.form.cycle_duration.validation.positive"));
+      return;
+    }
+
+    setAutomationError(undefined);
+    return handleFormSubmit({
+      ...formData,
+      automation: {
+        name: automationName.trim(),
+        interval_days: Math.min(365, Math.round(automationIntervalDays)),
+      },
+    });
+  };
+
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit((formData) => handleFormSubmit(formData))}>
+    <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit(handleAutomationSubmit)}>
       <DialogMain>
         <DialogHeader>
           <div className="flex items-center gap-x-3">
@@ -134,7 +174,6 @@ export function CycleForm(props: Props) {
                     value={value}
                     onChange={onChange}
                     tabIndex={getIndex("description")}
-                    autoFocus
                     aria-label={t("title")}
                   />
                 )}
@@ -191,6 +230,65 @@ export function CycleForm(props: Props) {
                 )}
               />
             </div>
+
+            {!data && (
+              <div className="mt-4 rounded-lg border border-subtle bg-surface-1 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-1">
+                    <p className="text-body-xs-medium text-primary">
+                      {t("project_settings.cycles.auto_schedule.heading")}
+                    </p>
+                    <p className="text-caption-sm-regular text-tertiary">
+                      {t("project_settings.cycles.auto_schedule.description")}
+                    </p>
+                  </div>
+                  <Switch
+                    size="sm"
+                    checked={automationEnabled}
+                    onCheckedChange={(checked) => {
+                      setAutomationEnabled(checked);
+                      setAutomationError(undefined);
+                    }}
+                    aria-label={t("project_settings.cycles.auto_schedule.heading")}
+                  />
+                </div>
+
+                {automationEnabled && (
+                  <div className="mt-3 flex flex-col gap-3">
+                    <InputField
+                      size="lg"
+                      orientation="vertical"
+                      id="cycle-automation-name"
+                      type="text"
+                      label={t("project_settings.cycles.auto_schedule.form.cycle_title.label")}
+                      placeholder={t("project_settings.cycles.auto_schedule.form.cycle_title.placeholder")}
+                      hint={t("project_settings.cycles.auto_schedule.form.cycle_title.tooltip")}
+                      value={automationName}
+                      onChange={(event) => {
+                        setAutomationName(event.target.value);
+                        setAutomationError(undefined);
+                      }}
+                      error={automationError}
+                    />
+                    <InputField
+                      size="lg"
+                      orientation="vertical"
+                      id="cycle-automation-interval"
+                      type="number"
+                      min={1}
+                      max={365}
+                      label={t("project_settings.cycles.auto_schedule.form.cycle_duration.label")}
+                      hint={t("project_settings.cycles.auto_schedule.form.cooldown_period.unit")}
+                      value={String(automationIntervalDays)}
+                      onChange={(event) => {
+                        setAutomationIntervalDays(Number(event.target.value));
+                        setAutomationError(undefined);
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </DialogBody>
       </DialogMain>

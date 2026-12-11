@@ -52,6 +52,7 @@ from .cycle import (
     CycleIssueSerializer,
     CycleWriteSerializer,
     CycleUserPropertiesSerializer,
+    CycleAutomationSerializer,
 )
 from .asset import FileAssetSerializer
 from .issue import (
@@ -65,6 +66,8 @@ from .issue import (
     IssueFlatSerializer,
     IssueStateSerializer,
     IssueLinkSerializer,
+    IssueWorkLogSerializer,
+    IssueWorkLogTimesheetSerializer,
     IssueIntakeSerializer,
     IssueLiteSerializer,
     IssueAttachmentSerializer,

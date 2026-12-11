@@ -17,6 +17,7 @@ import type {
   TIssueServiceType,
   TIssuesResponse,
   TIssueSubIssues,
+  TIssueWorkLog,
 } from "@plane/types";
 // services
 import { APIService } from "@/services/api.service";
@@ -329,6 +330,62 @@ export class IssueService extends APIService {
   async deleteIssueLink(workspaceSlug: string, projectId: string, issueId: string, linkId: string): Promise<any> {
     return this.delete(
       `/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/${issueId}/${this.serviceType === EIssueServiceType.EPICS ? "links" : "issue-links"}/${linkId}/`
+    )
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async fetchIssueWorkLogs(workspaceSlug: string, projectId: string, issueId: string): Promise<TIssueWorkLog[]> {
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/${issueId}/worklogs/`)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async createIssueWorkLog(
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    data: { duration: number; description?: string }
+  ): Promise<TIssueWorkLog> {
+    return this.post(
+      `/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/${issueId}/worklogs/`,
+      data
+    )
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async updateIssueWorkLog(
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    worklogId: string,
+    data: { duration?: number; description?: string }
+  ): Promise<TIssueWorkLog> {
+    return this.patch(
+      `/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/${issueId}/worklogs/${worklogId}/`,
+      data
+    )
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async deleteIssueWorkLog(
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    worklogId: string
+  ): Promise<void> {
+    return this.delete(
+      `/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/${issueId}/worklogs/${worklogId}/`
     )
       .then((response) => response?.data)
       .catch((error) => {
