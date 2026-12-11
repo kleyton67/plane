@@ -1,0 +1,143 @@
+# Plane all-in-one deploy
+
+A single Docker Compose stack with everything Plane needs: Postgres, Valkey,
+RabbitMQ, MinIO, the API, the worker and beat containers, the four front ends
+(web, admin, space, live) and Caddy in front of all of them.
+
+```
+plane/
+├── docker-compose-allinone.yml
+├── docker/front.dev.Dockerfile
+├── proxy/
+│   ├── Caddyfile
+│   └── trust-ca.sh
+├── deploy/all-in-one/
+│   ├── env/                      # templates for .env and apps/*/.env
+│   └── scripts/                  # envs, certs, deploy, update, ip6tables
+├── .env                          # generated (root)
+├── apps/{api,web,admin,space,live}/.env
+└── data/                         # generated: pgdata, redis, mq, minio, caddy
+```
+
+The front ends are built with `docker/front.dev.Dockerfile` and run their Vite
+dev servers from the image, matching `docker-compose-allinone.yml`. The API uses
+`apps/api/Dockerfile.dev` and `docker-entrypoint-api-local.sh` (Django
+`runserver`); for a production API, set `PLANE_API_DOCKERFILE=Dockerfile.api` and
+`PLANE_API_COMMAND=./bin/docker-entrypoint-api.sh`.
+
+## 1. Docker IPv6 support
+
+Published ports on an IPv6 front end need `ip6tables` enabled in Docker:
+
+```bash
+sudo deploy/all-in-one/scripts/docker-ip6tables.sh --dry-run   # inspect the merge
+sudo deploy/all-in-one/scripts/docker-ip6tables.sh --restart   # write + restart docker
+```
+
+It backs up `/etc/docker/daemon.json`, merges `{ "ip6tables": true }` and
+refuses to touch a file that is not valid JSON. Restarting Docker restarts every
+container on the host, hence the explicit `--restart`.
+
+## 2. Environment files
+
+```bash
+deploy/all-in-one/scripts/gen-envs.sh \
+  --host plane.home.arpa \
+  --ipv6 2804:14c:49e:102c:9e6b:ff:fe0f:70f5
+```
+
+Creates (and never overwrites without `--force`):
+
+| File                                                  | Purpose                                                                      |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `.env`                                                | Compose substitution: Postgres, RabbitMQ, MinIO credentials, data dir, ports |
+| `apps/api/.env`                                       | Django settings, broker/cache/storage URLs, public base URLs                 |
+| `apps/web/.env`, `apps/admin/.env`, `apps/space/.env` | `VITE_*` base URLs (identical files)                                         |
+| `apps/live/.env`                                      | Live server port, API/Redis addresses, `LIVE_SERVER_SECRET_KEY`              |
+
+A single random secret is generated and reused; pass `--secret` to supply your
+own. `CORS_ALLOWED_ORIGINS` doubles as `CSRF_TRUSTED_ORIGINS`, and the scheme
+must match what users open — `http://` behind an HTTPS page rejects every POST
+with 403.
+
+### Moving to another address later
+
+```bash
+deploy/all-in-one/scripts/set-frontend-urls.sh \
+  --base-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]:8443"
+docker compose -f docker-compose-allinone.yml up -d --no-deps web admin space live
+```
+
+## 3. Certificate
+
+`gen-certs.sh` creates a self-signed EC certificate with `localhost`, the
+configured host and the optional IPv6 in the SAN:
+
+```
+data/caddy/custom-certs/plane.crt
+data/caddy/custom-certs/plane.key
+```
+
+`deploy.sh` calls it automatically when the certificate is missing. Regenerate
+with `--force`. On the machine browsing Plane, trust it:
+
+```bash
+sudo proxy/trust-ca.sh
+```
+
+## 4. Deploy
+
+```bash
+deploy/all-in-one/scripts/deploy.sh
+```
+
+Steps performed:
+
+1. renders the env files (unless `--skip-envs`);
+2. creates `data/{redis,mq,minio,pgdata,caddy}` and gives `data/mq` to `999:999`
+   (RabbitMQ crash-loops otherwise);
+3. generates the certificate when missing;
+4. `docker compose up -d --build`;
+5. waits for the `migrator` to finish and prints `compose ps`.
+
+Manual equivalent:
+
+```bash
+install -d data/redis data/mq data/minio data/pgdata data/caddy
+sudo chown -R 999:999 data/mq
+docker compose -f docker-compose-allinone.yml up -d --build
+docker compose -f docker-compose-allinone.yml logs -f migrator
+```
+
+## 5. Update
+
+```bash
+deploy/all-in-one/scripts/update.sh              # pull + rebuild the front ends
+deploy/all-in-one/scripts/update.sh --all        # pull + rebuild every image
+PLANE_GIT_REMOTE=origink deploy/all-in-one/scripts/update.sh
+```
+
+`--no-pull` skips git. API changes need `--all` (or a manual rebuild of
+`api`/`worker`/`beat-worker`).
+
+## Useful commands
+
+```bash
+docker compose -f docker-compose-allinone.yml ps
+docker compose -f docker-compose-allinone.yml logs -f api
+docker compose -f docker-compose-allinone.yml restart web admin space live
+docker compose -f docker-compose-allinone.yml down          # data stays in ./data
+```
+
+## Troubleshooting
+
+- **RabbitMQ restart loop** — `data/mq` must be owned by `999:999`.
+- **Proxy exits at boot** — the certificate is missing. Run
+  `gen-certs.sh`, then `docker compose ... restart proxy`.
+- **Plane unreachable over IPv6** — confirm `ip6tables` in
+  `/etc/docker/daemon.json`, restart Docker, and check the proxy binding with
+  `docker compose -f docker-compose-allinone.yml port proxy 443`.
+- **Every POST returns 403** — a scheme mismatch between the page URL and
+  `CORS_ALLOWED_ORIGINS`/`VITE_*_BASE_URL`.
+- **Front ends show stale URLs** — run `set-frontend-urls.sh` and restart the
+  four front services.

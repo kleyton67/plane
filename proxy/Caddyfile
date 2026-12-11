@@ -1,0 +1,70 @@
+{
+	servers {
+		client_ip_headers X-Forwarded-For X-Real-IP
+		trusted_proxies static private_ranges
+	}
+}
+
+(proxy_config) {
+	@godmode path /god-mode
+	redir @godmode /god-mode/ 308
+
+	@spaces path /spaces
+	redir @spaces /spaces/ 308
+
+	handle /api/* {
+		reverse_proxy api:8000 {
+			transport http {
+				read_timeout 300s
+			}
+		}
+	}
+	handle /auth/* {
+		reverse_proxy api:8000
+	}
+	handle /static/* {
+		reverse_proxy api:8000
+	}
+	handle /uploads/* {
+		reverse_proxy plane-minio:9000
+	}
+	handle /uploads {
+		reverse_proxy plane-minio:9000
+	}
+	handle /god-mode/* {
+		reverse_proxy admin:3001 {
+			flush_interval -1
+		}
+	}
+	handle /spaces/* {
+		reverse_proxy space:3002 {
+			flush_interval -1
+		}
+	}
+	handle /live/* {
+		reverse_proxy live:3100 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy web:3000 {
+			flush_interval -1
+		}
+	}
+	request_body {
+		max_size 50MB
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+}
+
+:80 {
+	import proxy_config
+}
+
+:443 {
+	tls /data/custom-certs/plane.crt /data/custom-certs/plane.key
+	import proxy_config
+}

@@ -1,0 +1,235 @@
+# All-in-one Plane stack: API, workers, database, cache, broker, object storage,
+# the four front ends and a Caddy reverse proxy in front of everything.
+#
+# Compose project root is the repository root. Bring everything up with:
+#   deploy/all-in-one/scripts/deploy.sh
+# or manually:
+#   docker compose -f docker-compose-allinone.yml up -d --build
+#
+# Data lives in ${PLANE_DATA_DIR:-./data}. Never commit it.
+
+name: plane
+
+x-api-build: &api-build
+  context: ./apps/api
+  dockerfile: ${PLANE_API_DOCKERFILE:-Dockerfile.dev}
+  args:
+    DOCKER_BUILDKIT: 1
+
+services:
+  plane-redis:
+    image: valkey/valkey:7.2.11-alpine
+    restart: unless-stopped
+    networks: [plane_net]
+    volumes:
+      - ${PLANE_DATA_DIR:-./data}/redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  plane-mq:
+    image: rabbitmq:3.13.6-management-alpine
+    restart: unless-stopped
+    networks: [plane_net]
+    volumes:
+      - ${PLANE_DATA_DIR:-./data}/mq:/var/lib/rabbitmq
+    env_file: [.env]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-plane}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-plane}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-plane}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  plane-minio:
+    image: docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    restart: unless-stopped
+    networks: [plane_net]
+    entrypoint: >
+      /bin/sh -c "
+      mkdir -p /export/${AWS_S3_BUCKET_NAME:-uploads} &&
+      silo server /export --console-address ':9090' &
+      sleep 5 &&
+      mc alias set local http://localhost:9000 ${AWS_ACCESS_KEY_ID} ${AWS_SECRET_ACCESS_KEY} &&
+      mc mb local/${AWS_S3_BUCKET_NAME:-uploads} -p || true
+      && tail -f /dev/null
+      "
+    volumes:
+      - ${PLANE_DATA_DIR:-./data}/minio:/export
+    env_file: [.env]
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY}
+
+  plane-db:
+    image: postgres:15.7-alpine
+    restart: unless-stopped
+    networks: [plane_net]
+    command: postgres -c 'max_connections=1000'
+    volumes:
+      - ${PLANE_DATA_DIR:-./data}/pgdata:/var/lib/postgresql/data
+    env_file: [.env]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-plane} -d ${POSTGRES_DB:-plane}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrator:
+    build: *api-build
+    restart: "no"
+    networks: [plane_net]
+    volumes: [./apps/api:/code]
+    command: ./bin/docker-entrypoint-migrator.sh ${PLANE_DJANGO_SETTINGS:-}
+    env_file: [./apps/api/.env]
+    depends_on:
+      plane-db:
+        condition: service_healthy
+      plane-redis:
+        condition: service_healthy
+
+  api:
+    build: *api-build
+    restart: unless-stopped
+    networks: [plane_net]
+    volumes: [./apps/api:/code]
+    command: ${PLANE_API_COMMAND:-./bin/docker-entrypoint-api-local.sh}
+    env_file: [./apps/api/.env]
+    depends_on:
+      plane-db:
+        condition: service_healthy
+      plane-redis:
+        condition: service_healthy
+      plane-mq:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+
+  worker:
+    build: *api-build
+    restart: unless-stopped
+    networks: [plane_net]
+    volumes: [./apps/api:/code]
+    command: ./bin/docker-entrypoint-worker.sh
+    env_file: [./apps/api/.env]
+    depends_on:
+      api:
+        condition: service_started
+      plane-db:
+        condition: service_healthy
+      plane-redis:
+        condition: service_healthy
+      plane-mq:
+        condition: service_healthy
+
+  beat-worker:
+    build: *api-build
+    restart: unless-stopped
+    networks: [plane_net]
+    volumes: [./apps/api:/code]
+    command: ./bin/docker-entrypoint-beat.sh
+    env_file: [./apps/api/.env]
+    depends_on:
+      api:
+        condition: service_started
+      plane-db:
+        condition: service_healthy
+      plane-redis:
+        condition: service_healthy
+
+  # ---- fronts: the build context is the repository root ----
+  web:
+    build:
+      context: .
+      dockerfile: docker/front.dev.Dockerfile
+      args:
+        DOCKER_BUILDKIT: 1
+    restart: unless-stopped
+    networks: [plane_net]
+    command: sh -c "pnpm --filter=web exec vite --host 0.0.0.0 --port 3000"
+    env_file: [./apps/web/.env]
+    depends_on:
+      api:
+        condition: service_started
+
+  admin:
+    build:
+      context: .
+      dockerfile: docker/front.dev.Dockerfile
+      args:
+        DOCKER_BUILDKIT: 1
+    restart: unless-stopped
+    networks: [plane_net]
+    command: sh -c "pnpm --filter=admin exec vite --host 0.0.0.0 --port 3001"
+    env_file: [./apps/admin/.env]
+    depends_on:
+      api:
+        condition: service_started
+
+  space:
+    build:
+      context: .
+      dockerfile: docker/front.dev.Dockerfile
+      args:
+        DOCKER_BUILDKIT: 1
+    restart: unless-stopped
+    networks: [plane_net]
+    command: sh -c "pnpm --filter=space exec vite --host 0.0.0.0 --port 3002"
+    env_file: [./apps/space/.env]
+    depends_on:
+      api:
+        condition: service_started
+
+  live:
+    build:
+      context: .
+      dockerfile: docker/front.dev.Dockerfile
+      args:
+        DOCKER_BUILDKIT: 1
+    restart: unless-stopped
+    networks: [plane_net]
+    command: sh -c "pnpm --filter=live dev"
+    env_file: [./apps/live/.env]
+    volumes:
+      - ./apps/live/.env:/app/apps/live/.env:ro
+    depends_on:
+      api:
+        condition: service_started
+      plane-redis:
+        condition: service_healthy
+
+  proxy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    networks: [plane_net]
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Holds the certificates and Caddy's CA: without it every restart would
+      # invalidate sessions signed during the previous boot.
+      - ${PLANE_DATA_DIR:-./data}/caddy:/data
+    ports:
+      - target: 80
+        published: "${PLANE_HTTP_PORT:-80}"
+        protocol: tcp
+        # host_ip: "${PLANE_HOST_IP:-}"
+      - target: 443
+        published: "${PLANE_HTTPS_PORT:-443}"
+        protocol: tcp
+        # host_ip: "${PLANE_HOST_IP:-}"
+    depends_on:
+      - api
+      - web
+      - admin
+      - space
+      - live
+
+networks:
+  plane_net:
+    driver: bridge
