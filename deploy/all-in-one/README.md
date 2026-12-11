@@ -56,17 +56,45 @@ Creates (and never overwrites without `--force`):
 | `apps/live/.env`                                      | Live server port, API/Redis addresses, `LIVE_SERVER_SECRET_KEY`              |
 
 A single random secret is generated and reused; pass `--secret` to supply your
-own. `CORS_ALLOWED_ORIGINS` doubles as `CSRF_TRUSTED_ORIGINS`, and the scheme
-must match what users open — `http://` behind an HTTPS page rejects every POST
-with 403.
+own. `CORS_ALLOWED_ORIGINS` doubles as `CSRF_TRUSTED_ORIGINS`; `--public-url`
+rewrites it with the real scheme and host (a bare `*` is not a wildcard), and
+serving `http://` behind an HTTPS page rejects every POST with 403.
+
+### One URL for everything (including an IPv6 literal)
+
+`deploy.sh --public-url` derives the host, port and certificate SAN from a single
+origin and writes every env file consistently:
+
+```bash
+deploy/all-in-one/scripts/deploy.sh \
+  --public-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]:8443"
+```
+
+It performs, in order:
+
+1. `gen-envs.sh` with the host/IPv6 derived from the URL (if env files are missing);
+2. `set-frontend-urls.sh --base-url …`, which updates
+   `apps/{web,admin,space,live}/.env`, `apps/api/.env` (`WEB_URL` and the other
+   `*_BASE_URL`, `CORS_ALLOWED_ORIGINS`/CSRF origin, `MINIO_ENDPOINT_SSL`) and the
+   proxy port (`PLANE_HTTPS_PORT`/`PLANE_HTTP_PORT`) in the root `.env`;
+3. the self-signed certificate with the IPv6 in the SAN (or the DNS name);
+4. `docker compose up -d --build`, wait for the migrator and a forced recreate of
+   `api`, `worker`, `beat-worker`, the four front ends and `proxy` so they read
+   the new URLs.
+
+Use `--force-certs` when the address changed and the certificate already existed.
 
 ### Moving to another address later
 
 ```bash
 deploy/all-in-one/scripts/set-frontend-urls.sh \
   --base-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]:8443"
-docker compose -f docker-compose-allinone.yml up -d --no-deps web admin space live
+docker compose -f docker-compose-allinone.yml up -d --no-deps --force-recreate \
+  api worker beat-worker web admin space live proxy
 ```
+
+`--fronts-only` keeps `apps/api/.env` and the proxy port untouched. Changing the
+host invalidates existing sessions (cookies are host-only).
 
 ## 3. Certificate
 
