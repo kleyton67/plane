@@ -111,6 +111,9 @@ build/
 temp/
 scripts/
 !packages/i18n/scripts/
+# Deploy scripts ship with the repository.
+!deploy/all-in-one/scripts/
+!deploy/all-in-one/scripts/*.sh
 
 # i18n auto-generated types (regenerated on every build)
 packages/i18n/src/types/keys.generated.ts

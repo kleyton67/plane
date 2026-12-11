@@ -27,16 +27,19 @@ dev servers from the image, matching `docker-compose-allinone.yml`. The API uses
 
 ## 1. Docker IPv6 support
 
-Published ports on an IPv6 front end need `ip6tables` enabled in Docker:
+Published ports on an IPv6 front end need `ip6tables` enabled in Docker.
+
+`deploy.sh` does it automatically when the resolved URL is an IPv6 literal: it
+backs up `/etc/docker/daemon.json`, merges `{ "ip6tables": true }` and restarts
+Docker only when no containers are running (otherwise pass `--restart-docker`,
+since a restart stops every container on the host). `--no-ip6tables` skips it.
+
+Manual equivalent:
 
 ```bash
 sudo deploy/all-in-one/scripts/docker-ip6tables.sh --dry-run   # inspect the merge
 sudo deploy/all-in-one/scripts/docker-ip6tables.sh --restart   # write + restart docker
 ```
-
-It backs up `/etc/docker/daemon.json`, merges `{ "ip6tables": true }` and
-refuses to touch a file that is not valid JSON. Restarting Docker restarts every
-container on the host, hence the explicit `--restart`.
 
 ## 2. Environment files
 
@@ -113,22 +116,45 @@ with `--force`. On the machine browsing Plane, trust it:
 sudo proxy/trust-ca.sh
 ```
 
-## 4. Deploy
+## 4. Deploy (one command)
 
 ```bash
 deploy/all-in-one/scripts/deploy.sh
 ```
 
-Steps performed:
+No arguments are required. It resolves the public URL (the saved
+`PLANE_PUBLIC_URL`, otherwise the host's first global IPv6, otherwise
+`https://plane.home.arpa`; `--port` adds a port) and then performs every step:
 
 1. renders the env files (unless `--skip-envs`);
-2. creates `data/{redis,mq,minio,pgdata,caddy}` and gives `data/mq` to `999:999`
+2. writes the API and front-end URLs, `CORS_ALLOWED_ORIGINS`/CSRF origin and the
+   proxy port (`set-frontend-urls.sh`);
+3. enables Docker `ip6tables` when the URL is IPv6 (see section 1);
+4. creates `data/{redis,mq,minio,pgdata,caddy}` and gives `data/mq` to `999:999`
    (RabbitMQ crash-loops otherwise);
-3. generates the certificate when missing;
-4. `docker compose up -d --build`;
-5. waits for the `migrator` to finish and prints `compose ps`.
+5. generates the certificate with the host/IPv6 in the SAN, unless it already
+   exists (`--force-certs` regenerates);
+6. `docker compose up -d --build`;
+7. waits for the `migrator` to finish;
+8. force-recreates `api`, `worker`, `beat-worker`, the four front ends and
+   `proxy` so they pick up the new env files;
+9. smoke-tests `/`, `/api/`, `/god-mode/` and `/spaces/` over HTTPS.
 
-Manual equivalent:
+Useful flags:
+
+| Flag                         | Effect                                                     |
+| ---------------------------- | ---------------------------------------------------------- |
+| `--public-url URL`           | Explicit origin, including an IPv6 literal with a port     |
+| `--port <p>`                 | Port for an automatically detected IPv6 URL                |
+| `--force-certs`              | Regenerate the certificate (address changed)               |
+| `--trust-ca`                 | Install the certificate in this host's trust store         |
+| `--no-ip6tables`             | Leave `/etc/docker/daemon.json` untouched                  |
+| `--restart-docker`           | Allow a Docker restart even with other containers running  |
+| `--no-verify`                | Skip the HTTP smoke test                                   |
+| `--no-build` / `--skip-envs` | Skip image builds / env rendering                          |
+| `--dry-run`                  | Print the resolved plan and exit without changing anything |
+
+Manual fallback:
 
 ```bash
 install -d data/redis data/mq data/minio data/pgdata data/caddy
