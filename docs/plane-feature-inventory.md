@@ -102,8 +102,9 @@ a740decdf8 chore(deploy): ship the deploy scripts and automate every manual step
 - `docker-compose-allinone.yml`: `plane-db`, `plane-redis`, `plane-mq`,
   `plane-minio`, `migrator`, `api`, `worker`, `beat-worker`, `web`, `admin`,
   `space`, `live` e `proxy` (Caddy em `:80`/`:443`).
-- `docker/front.dev.Dockerfile`: instala o monorepo, constrói `packages/*` e
-  serve os quatro front ends.
+- Imagens de produção, sem volumes de código: `apps/api/Dockerfile.api`
+  (gunicorn/celery), `apps/{web,admin,space,live}/Dockerfile.*` (builds
+  estáticos/SSR/node) e `proxy/Dockerfile` (Caddyfile embutido).
 - `proxy/Caddyfile` e `proxy/trust-ca.sh`.
 - `deploy/all-in-one/`:
   - `env/` — templates de `.env` raiz, `apps/api`, `apps/{web,admin,space}` e
@@ -332,7 +333,7 @@ apps/web/services/page/project-page.service.ts
 
 ```
 docker-compose-allinone.yml
-docker/front.dev.Dockerfile
+proxy/Dockerfile
 proxy/Caddyfile
 proxy/trust-ca.sh
 deploy/all-in-one/

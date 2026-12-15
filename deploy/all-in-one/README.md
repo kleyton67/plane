@@ -7,8 +7,8 @@ RabbitMQ, MinIO, the API, the worker and beat containers, the four front ends
 ```
 plane/
 ├── docker-compose-allinone.yml
-├── docker/front.dev.Dockerfile
 ├── proxy/
+│   ├── Dockerfile                # caddy:2.11.4-alpine with the Caddyfile baked in
 │   ├── Caddyfile
 │   └── trust-ca.sh
 ├── deploy/all-in-one/
@@ -16,8 +16,42 @@ plane/
 │   └── scripts/                  # envs, certs, deploy, update, ip6tables
 ├── .env                          # generated (root)
 ├── apps/{api,web,admin,space,live}/.env
-└── data/                         # generated: pgdata, redis, mq, minio, caddy
+└── data/                         # generated data volumes (see below)
 ```
+
+## Production images, no source volumes
+
+The stack runs the repository's production images; code is built into the image
+and only data is mounted from the host.
+
+| Service                                    | Dockerfile                    | Runtime                                                   |
+| ------------------------------------------ | ----------------------------- | --------------------------------------------------------- |
+| `migrator`, `api`, `worker`, `beat-worker` | `apps/api/Dockerfile.api`     | gunicorn + uvicorn worker, celery worker/beat, migrations |
+| `web`                                      | `apps/web/Dockerfile.web`     | static React Router build served by Caddy on :3000        |
+| `admin`                                    | `apps/admin/Dockerfile.admin` | static build served under `/god-mode` on :3000            |
+| `space`                                    | `apps/space/Dockerfile.space` | `react-router-serve` under `/spaces` on :3000             |
+| `live`                                     | `apps/live/Dockerfile.live`   | node server under `/live` on :3000                        |
+| `proxy`                                    | `proxy/Dockerfile`            | Caddy on :80/:443 (Caddyfile baked in)                    |
+
+Front-end URLs (`VITE_*`) are **baked at build time** from `PLANE_PUBLIC_URL`, so
+changing the public address requires rebuilding `web`, `admin`, `space` and
+`live` — `deploy.sh` does that by default.
+
+### Data volumes
+
+All persistent state is host directories under `${PLANE_DATA_DIR:-./data}`,
+mounted only on the data services:
+
+| Host path     | Container                  | Service                             |
+| ------------- | -------------------------- | ----------------------------------- |
+| `data/pgdata` | `/var/lib/postgresql/data` | `plane-db`                          |
+| `data/redis`  | `/data`                    | `plane-redis`                       |
+| `data/mq`     | `/var/lib/rabbitmq`        | `plane-mq`                          |
+| `data/minio`  | `/export`                  | `plane-minio` (uploads)             |
+| `data/caddy`  | `/data`                    | `proxy` (certificate + internal CA) |
+
+Everything else comes from env files (`env_file:`) or build args; there is no
+`./apps/api:/code`, `./apps/live/.env:...` or similar bind mount.
 
 ## Exemplo de uso
 
@@ -29,12 +63,6 @@ plane/
 
 Sem argumentos o mesmo script reusa a URL salva em `PLANE_PUBLIC_URL` (ou detecta
 o IPv6 do host) e executa todas as etapas — veja a seção 4.
-
-The front ends are built with `docker/front.dev.Dockerfile` and run their Vite
-dev servers from the image, matching `docker-compose-allinone.yml`. The API uses
-`apps/api/Dockerfile.dev` and `docker-entrypoint-api-local.sh` (Django
-`runserver`); for a production API, set `PLANE_API_DOCKERFILE=Dockerfile.api` and
-`PLANE_API_COMMAND=./bin/docker-entrypoint-api.sh`.
 
 ## 1. Docker IPv6 support
 
@@ -69,6 +97,9 @@ Creates (and never overwrites without `--force`):
 | `apps/web/.env`, `apps/admin/.env`, `apps/space/.env` | `VITE_*` base URLs (identical files)                                         |
 | `apps/live/.env`                                      | Live server port, API/Redis addresses, `LIVE_SERVER_SECRET_KEY`              |
 
+The production front builds take their `VITE_*` URLs from `PLANE_PUBLIC_URL` in
+the root `.env` (passed as build args), which `set-frontend-urls.sh` writes.
+
 A single random secret is generated and reused; pass `--secret` to supply your
 own. `CORS_ALLOWED_ORIGINS` doubles as `CSRF_TRUSTED_ORIGINS`; `--public-url`
 rewrites it with the real scheme and host (a bare `*` is not a wildcard), and
@@ -92,9 +123,9 @@ It performs, in order:
    `*_BASE_URL`, `CORS_ALLOWED_ORIGINS`/CSRF origin, `MINIO_ENDPOINT_SSL`) and the
    proxy port (`PLANE_HTTPS_PORT`/`PLANE_HTTP_PORT`) in the root `.env`;
 3. the self-signed certificate with the IPv6 in the SAN (or the DNS name);
-4. `docker compose up -d --build`, wait for the migrator and a forced recreate of
-   `api`, `worker`, `beat-worker`, the four front ends and `proxy` so they read
-   the new URLs.
+4. `docker compose up -d --build` (front builds receive `PLANE_PUBLIC_URL` as
+   build args), wait for the migrator and a forced recreate of `api`, `worker`,
+   `beat-worker`, the four front ends and `proxy`.
 
 Use `--force-certs` when the address changed and the certificate already existed.
 
@@ -103,6 +134,7 @@ Use `--force-certs` when the address changed and the certificate already existed
 ```bash
 deploy/all-in-one/scripts/set-frontend-urls.sh \
   --base-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]:8443"
+docker compose -f docker-compose-allinone.yml build web admin space live
 docker compose -f docker-compose-allinone.yml up -d --no-deps --force-recreate \
   api worker beat-worker web admin space live proxy
 ```
@@ -148,24 +180,24 @@ No arguments are required. It resolves the public URL (the saved
 5. generates the certificate with the host/IPv6 in the SAN, unless it already
    exists (`--force-certs` regenerates);
 6. `docker compose up -d --build`;
-7. waits for the `migrator` to finish;
+7. builds the production images and waits for the `migrator` to finish;
 8. force-recreates `api`, `worker`, `beat-worker`, the four front ends and
    `proxy` so they pick up the new env files;
 9. smoke-tests `/`, `/api/`, `/god-mode/` and `/spaces/` over HTTPS.
 
 Useful flags:
 
-| Flag                         | Effect                                                     |
-| ---------------------------- | ---------------------------------------------------------- |
-| `--public-url URL`           | Explicit origin, including an IPv6 literal with a port     |
-| `--port <p>`                 | Port for an automatically detected IPv6 URL                |
-| `--force-certs`              | Regenerate the certificate (address changed)               |
-| `--trust-ca`                 | Install the certificate in this host's trust store         |
-| `--no-ip6tables`             | Leave `/etc/docker/daemon.json` untouched                  |
-| `--restart-docker`           | Allow a Docker restart even with other containers running  |
-| `--no-verify`                | Skip the HTTP smoke test                                   |
-| `--no-build` / `--skip-envs` | Skip image builds / env rendering                          |
-| `--dry-run`                  | Print the resolved plan and exit without changing anything |
+| Flag                         | Effect                                                        |
+| ---------------------------- | ------------------------------------------------------------- |
+| `--public-url URL`           | Explicit origin, including an IPv6 literal with a port        |
+| `--port <p>`                 | Port for an automatically detected IPv6 URL                   |
+| `--force-certs`              | Regenerate the certificate (address changed)                  |
+| `--trust-ca`                 | Install the certificate in this host's trust store            |
+| `--no-ip6tables`             | Leave `/etc/docker/daemon.json` untouched                     |
+| `--restart-docker`           | Allow a Docker restart even with other containers running     |
+| `--no-verify`                | Skip the HTTP smoke test                                      |
+| `--no-build` / `--skip-envs` | Skip image builds / env rendering (rebuild after URL changes) |
+| `--dry-run`                  | Print the resolved plan and exit without changing anything    |
 
 Manual fallback:
 
@@ -206,5 +238,6 @@ docker compose -f docker-compose-allinone.yml down          # data stays in ./da
   `docker compose -f docker-compose-allinone.yml port proxy 443`.
 - **Every POST returns 403** — a scheme mismatch between the page URL and
   `CORS_ALLOWED_ORIGINS`/`VITE_*_BASE_URL`.
-- **Front ends show stale URLs** — run `set-frontend-urls.sh` and restart the
-  four front services.
+- **Front ends show stale URLs** — the URLs are baked at build time; run
+  `deploy.sh` (or `docker compose build web admin space live` after
+  `set-frontend-urls.sh`) instead of only restarting the containers.

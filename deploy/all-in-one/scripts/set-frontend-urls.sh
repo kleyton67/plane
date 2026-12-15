@@ -87,9 +87,11 @@ cat <<EOF
 
 URLs now point at ${BASE}
 
-Restart what reads the env files:
+Rebuild the front ends (their URLs are baked at build time) and recreate the
+services that read env files:
 
-  docker compose -f docker-compose-allinone.yml up -d --no-deps --force-recreate \\
+  docker compose -f docker-compose-allinone.yml build web admin space live
+  docker compose -f docker-compose-allinone.yml up -d --no-deps --build --force-recreate \\
     api worker beat-worker web admin space live proxy
 
 Changing the host invalidates existing sessions (cookies are host-only) and any

@@ -1,28 +1,51 @@
-# All-in-one Plane stack: API, workers, database, cache, broker, object storage,
-# the four front ends and a Caddy reverse proxy in front of everything.
+# All-in-one Plane stack with production images.
 #
-# Compose project root is the repository root. Bring everything up with:
-#   deploy/all-in-one/scripts/deploy.sh
-# or manually:
-#   docker compose -f docker-compose-allinone.yml up -d --build
+# Every piece of code is built into an image — there are no source bind mounts:
+#   migrator/api/worker/beat-worker -> apps/api/Dockerfile.api (gunicorn, celery)
+#   web       -> apps/web/Dockerfile.web       (static build served by Caddy)
+#   admin     -> apps/admin/Dockerfile.admin   (static build under /god-mode)
+#   space     -> apps/space/Dockerfile.space   (react-router-serve under /spaces)
+#   live      -> apps/live/Dockerfile.live     (node server under /live)
+#   proxy     -> proxy/Dockerfile              (Caddy, Caddyfile baked in)
 #
-# Data lives in ${PLANE_DATA_DIR:-./data}. Never commit it.
+# Front-end URLs are baked at build time from PLANE_PUBLIC_URL, so changing the
+# public address requires rebuilding those images (deploy.sh does it).
+#
+# Data volumes are host directories under ${PLANE_DATA_DIR:-./data}:
+#   data/pgdata  -> plane-db:/var/lib/postgresql/data
+#   data/redis   -> plane-redis:/data
+#   data/mq      -> plane-mq:/var/lib/rabbitmq
+#   data/minio   -> plane-minio:/export          (uploads)
+#   data/caddy   -> proxy:/data                  (certificate + Caddy internal CA)
+#
+# Bring the stack up with deploy/all-in-one/scripts/deploy.sh, which renders the
+# env files, sets PLANE_PUBLIC_URL, creates the data dirs and certificate, and
+# builds/starts everything.
 
 name: plane
 
 x-api-build: &api-build
   context: ./apps/api
-  dockerfile: ${PLANE_API_DOCKERFILE:-Dockerfile.dev}
-  args:
-    DOCKER_BUILDKIT: 1
+  dockerfile: Dockerfile.api
+
+x-front-env-args: &front-env-args
+  VITE_API_BASE_URL: ${PLANE_PUBLIC_URL:?PLANE_PUBLIC_URL is empty; run deploy/all-in-one/scripts/deploy.sh}
+  VITE_WEB_BASE_URL: ${PLANE_PUBLIC_URL:?PLANE_PUBLIC_URL is empty; run deploy/all-in-one/scripts/deploy.sh}
+  VITE_ADMIN_BASE_URL: ${PLANE_PUBLIC_URL:?PLANE_PUBLIC_URL is empty; run deploy/all-in-one/scripts/deploy.sh}
+  VITE_ADMIN_BASE_PATH: /god-mode
+  VITE_SPACE_BASE_URL: ${PLANE_PUBLIC_URL:?PLANE_PUBLIC_URL is empty; run deploy/all-in-one/scripts/deploy.sh}
+  VITE_SPACE_BASE_PATH: /spaces
+  VITE_LIVE_BASE_URL: ${PLANE_PUBLIC_URL:?PLANE_PUBLIC_URL is empty; run deploy/all-in-one/scripts/deploy.sh}
+  VITE_LIVE_BASE_PATH: /live
 
 services:
+  # ---- data services ---------------------------------------------------------
   plane-redis:
     image: valkey/valkey:7.2.11-alpine
     restart: unless-stopped
     networks: [plane_net]
     volumes:
-      - ${PLANE_DATA_DIR:-./data}/redis:/data
+      - ${PLANE_DATA_DIR:-./data}/redis:/data # DATA: Redis/Valkey
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
@@ -34,7 +57,7 @@ services:
     restart: unless-stopped
     networks: [plane_net]
     volumes:
-      - ${PLANE_DATA_DIR:-./data}/mq:/var/lib/rabbitmq
+      - ${PLANE_DATA_DIR:-./data}/mq:/var/lib/rabbitmq # DATA: RabbitMQ
     env_file: [.env]
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-plane}
@@ -60,7 +83,7 @@ services:
       && tail -f /dev/null
       "
     volumes:
-      - ${PLANE_DATA_DIR:-./data}/minio:/export
+      - ${PLANE_DATA_DIR:-./data}/minio:/export # DATA: uploads
     env_file: [.env]
     environment:
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID}
@@ -72,7 +95,7 @@ services:
     networks: [plane_net]
     command: postgres -c 'max_connections=1000'
     volumes:
-      - ${PLANE_DATA_DIR:-./data}/pgdata:/var/lib/postgresql/data
+      - ${PLANE_DATA_DIR:-./data}/pgdata:/var/lib/postgresql/data # DATA: Postgres
     env_file: [.env]
     environment:
       PGDATA: /var/lib/postgresql/data
@@ -82,12 +105,12 @@ services:
       timeout: 5s
       retries: 20
 
+  # ---- backend (production image, code baked in) ----------------------------
   migrator:
     build: *api-build
     restart: "no"
     networks: [plane_net]
-    volumes: [./apps/api:/code]
-    command: ./bin/docker-entrypoint-migrator.sh ${PLANE_DJANGO_SETTINGS:-}
+    command: ./bin/docker-entrypoint-migrator.sh
     env_file: [./apps/api/.env]
     depends_on:
       plane-db:
@@ -99,8 +122,7 @@ services:
     build: *api-build
     restart: unless-stopped
     networks: [plane_net]
-    volumes: [./apps/api:/code]
-    command: ${PLANE_API_COMMAND:-./bin/docker-entrypoint-api-local.sh}
+    command: ./bin/docker-entrypoint-api.sh
     env_file: [./apps/api/.env]
     depends_on:
       plane-db:
@@ -116,7 +138,6 @@ services:
     build: *api-build
     restart: unless-stopped
     networks: [plane_net]
-    volumes: [./apps/api:/code]
     command: ./bin/docker-entrypoint-worker.sh
     env_file: [./apps/api/.env]
     depends_on:
@@ -133,7 +154,6 @@ services:
     build: *api-build
     restart: unless-stopped
     networks: [plane_net]
-    volumes: [./apps/api:/code]
     command: ./bin/docker-entrypoint-beat.sh
     env_file: [./apps/api/.env]
     depends_on:
@@ -144,17 +164,15 @@ services:
       plane-redis:
         condition: service_healthy
 
-  # ---- fronts: the build context is the repository root ----
+  # ---- front ends (production builds, no source volumes) --------------------
   web:
     build:
       context: .
-      dockerfile: docker/front.dev.Dockerfile
+      dockerfile: apps/web/Dockerfile.web
       args:
-        DOCKER_BUILDKIT: 1
+        <<: *front-env-args
     restart: unless-stopped
     networks: [plane_net]
-    command: sh -c "pnpm --filter=web exec vite --host 0.0.0.0 --port 3000"
-    env_file: [./apps/web/.env]
     depends_on:
       api:
         condition: service_started
@@ -162,13 +180,13 @@ services:
   admin:
     build:
       context: .
-      dockerfile: docker/front.dev.Dockerfile
+      dockerfile: apps/admin/Dockerfile.admin
       args:
-        DOCKER_BUILDKIT: 1
+        <<: *front-env-args
+        VITE_API_BASE_PATH: /api
+        VITE_WEB_BASE_PATH: ""
     restart: unless-stopped
     networks: [plane_net]
-    command: sh -c "pnpm --filter=admin exec vite --host 0.0.0.0 --port 3001"
-    env_file: [./apps/admin/.env]
     depends_on:
       api:
         condition: service_started
@@ -176,13 +194,13 @@ services:
   space:
     build:
       context: .
-      dockerfile: docker/front.dev.Dockerfile
+      dockerfile: apps/space/Dockerfile.space
       args:
-        DOCKER_BUILDKIT: 1
+        <<: *front-env-args
+        VITE_API_BASE_PATH: /api
+        VITE_WEB_BASE_PATH: ""
     restart: unless-stopped
     networks: [plane_net]
-    command: sh -c "pnpm --filter=space exec vite --host 0.0.0.0 --port 3002"
-    env_file: [./apps/space/.env]
     depends_on:
       api:
         condition: service_started
@@ -190,30 +208,28 @@ services:
   live:
     build:
       context: .
-      dockerfile: docker/front.dev.Dockerfile
-      args:
-        DOCKER_BUILDKIT: 1
+      dockerfile: apps/live/Dockerfile.live
     restart: unless-stopped
     networks: [plane_net]
-    command: sh -c "pnpm --filter=live dev"
     env_file: [./apps/live/.env]
-    volumes:
-      - ./apps/live/.env:/app/apps/live/.env:ro
+    environment:
+      # Always listen on the port the proxy targets, even with an older .env.
+      PORT: "3000"
     depends_on:
       api:
         condition: service_started
       plane-redis:
         condition: service_healthy
 
+  # ---- reverse proxy (Caddyfile baked into the image) -----------------------
   proxy:
-    image: caddy:2.11-alpine
+    build:
+      context: .
+      dockerfile: proxy/Dockerfile
     restart: unless-stopped
     networks: [plane_net]
     volumes:
-      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
-      # Holds the certificates and Caddy's CA: without it every restart would
-      # invalidate sessions signed during the previous boot.
-      - ${PLANE_DATA_DIR:-./data}/caddy:/data
+      - ${PLANE_DATA_DIR:-./data}/caddy:/data # DATA: certificates + internal CA
     ports:
       - target: 80
         published: "${PLANE_HTTP_PORT:-80}"

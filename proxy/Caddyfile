@@ -32,17 +32,17 @@
 		reverse_proxy plane-minio:9000
 	}
 	handle /god-mode/* {
-		reverse_proxy admin:3001 {
+		reverse_proxy admin:3000 {
 			flush_interval -1
 		}
 	}
 	handle /spaces/* {
-		reverse_proxy space:3002 {
+		reverse_proxy space:3000 {
 			flush_interval -1
 		}
 	}
 	handle /live/* {
-		reverse_proxy live:3100 {
+		reverse_proxy live:3000 {
 			flush_interval -1
 		}
 	}

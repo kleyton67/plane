@@ -234,6 +234,7 @@ log "starting the stack"
 if [[ "${BUILD}" -eq 1 ]]; then
   compose up -d --build
 else
+  warn "--no-build reuses existing images; URL or Caddyfile changes need a rebuild"
   compose up -d
 fi
 
