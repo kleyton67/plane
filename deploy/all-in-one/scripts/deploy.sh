@@ -29,6 +29,7 @@ RESTART_DOCKER=0
 TRUST_CA=0
 VERIFY=1
 DRY_RUN=0
+DATA_DIR_OPTION=""
 
 usage() {
   cat <<'EOF'
@@ -41,6 +42,10 @@ Usage: deploy.sh [options]
   --port <port>        Port for the URL when it is derived automatically (default 443)
   --host <name>        Host name for the certificate when not passing --public-url
   --ipv6 <addr>        IPv6 for the certificate when not passing --public-url
+  --data-dir PATH      Host root directory for the data volumes (Postgres, Redis,
+                       RabbitMQ, MinIO, Caddy); written to PLANE_DATA_DIR in .env.
+                       Relative paths resolve against the repository root.
+  --root-path PATH     Alias for --data-dir (also --volumes-path)
   --force-certs        Regenerate the certificate even if it already exists
   --no-ip6tables       Do not touch /etc/docker/daemon.json
   --restart-docker     Allow restarting Docker when ip6tables must be enabled and
@@ -60,6 +65,7 @@ while [[ $# -gt 0 ]]; do
     --port) PORT="${2:?--port needs a value}"; shift 2 ;;
     --host) HOST="${2:?--host needs a value}"; shift 2 ;;
     --ipv6) IPV6="${2:?--ipv6 needs a value}"; shift 2 ;;
+    --data-dir|--root-path|--volumes-path) DATA_DIR_OPTION="${2:?$1 needs a value}"; shift 2 ;;
     --force-certs) FORCE_CERTS=1; shift ;;
     --no-ip6tables) ENABLE_IP6TABLES=0; shift ;;
     --restart-docker) RESTART_DOCKER=1; shift ;;
@@ -75,6 +81,13 @@ done
 
 if [[ -n "${PORT}" && ! "${PORT}" =~ ^[0-9]+$ ]]; then
   die "--port must be a number between 1 and 65535 (got: ${PORT})"
+fi
+
+if [[ -n "${DATA_DIR_OPTION}" ]]; then
+  DATA_DIR_OPTION="$(normalize_path_option "${DATA_DIR_OPTION}")"
+  # Exported so data_dir()/gen-certs.sh and docker compose see the same root even
+  # before the .env file is written (and without writing in --dry-run).
+  export PLANE_DATA_DIR="${DATA_DIR_OPTION}"
 fi
 
 require_repo
@@ -122,7 +135,7 @@ log "public URL: ${PUBLIC_URL}"
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   DATA="$(data_dir)"
   CERT="${DATA}/caddy/custom-certs/plane.crt"
-  log "data dir:   ${DATA} (from the current .env, if any)"
+  log "data dir:   ${DATA}"
   log "certificate: ${CERT}"
   build_flag=""; [[ "${BUILD}" -eq 1 ]] && build_flag=" --build"
   env_action="render/refresh"; [[ "${SKIP_ENVS}" -eq 1 ]] && env_action="keep"
@@ -146,11 +159,19 @@ if [[ "${SKIP_ENVS}" -eq 0 ]]; then
   env_args=()
   [[ -n "${HOST}" ]] && env_args+=(--host "${HOST}")
   [[ -n "${IPV6}" ]] && env_args+=(--ipv6 "${IPV6}")
+  [[ -n "${DATA_DIR_OPTION}" ]] && env_args+=(--data-dir "${DATA_DIR_OPTION}")
   "${SCRIPT_DIR}/gen-envs.sh" "${env_args[@]}"
 fi
 
 [[ -f "${REPO_ROOT}/.env" ]] || die "missing ${REPO_ROOT}/.env; run gen-envs.sh first"
 [[ -f "${REPO_ROOT}/apps/api/.env" ]] || die "missing apps/api/.env; run gen-envs.sh first"
+
+# Persist the requested volume root so Compose and later runs keep using it even
+# when the env files already existed and gen-envs.sh did not rewrite them.
+if [[ -n "${DATA_DIR_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/.env" PLANE_DATA_DIR "${DATA_DIR_OPTION}"
+  log "data volumes root: ${DATA_DIR_OPTION} (PLANE_DATA_DIR in .env)"
+fi
 
 # Resolved after the env files exist: PLANE_DATA_DIR lives in the root .env that
 # gen-envs.sh may have just created.

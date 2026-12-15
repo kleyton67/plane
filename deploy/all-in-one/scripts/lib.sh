@@ -93,6 +93,18 @@ data_dir() {
   resolve_path "${from_env:-./data}"
 }
 
+# Normalize a host path option: expand a leading ~, drop trailing slashes.
+normalize_path_option() {
+  local path="$1"
+  [[ -n "${path}" ]] || die "path option cannot be empty"
+  path="${path/#\~/${HOME:-}}"
+  [[ -n "${path}" ]] || die "path option cannot be empty"
+  while [[ "${path}" != "/" && "${path}" == */ ]]; do
+    path="${path%/}"
+  done
+  printf '%s\n' "${path}"
+}
+
 random_secret() {
   if command -v openssl >/dev/null 2>&1; then
     openssl rand -hex 24

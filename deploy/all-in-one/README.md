@@ -40,7 +40,12 @@ changing the public address requires rebuilding `web`, `admin`, `space` and
 ### Data volumes
 
 All persistent state is host directories under `${PLANE_DATA_DIR:-./data}`,
-mounted only on the data services:
+mounted only on the data services. The root is chosen with `--data-dir` (aliases
+`--root-path` / `--volumes-path`) on `deploy.sh`, which writes `PLANE_DATA_DIR`
+to the root `.env` so Compose and the scripts point at the same place:
+`--data-dir /srv/plane/data` produces `/srv/plane/data/pgdata`, `/srv/plane/data/redis`,
+`/srv/plane/data/mq`, `/srv/plane/data/minio` and `/srv/plane/data/caddy`. A
+relative value is resolved against the repository root.
 
 | Host path     | Container                  | Service                             |
 | ------------- | -------------------------- | ----------------------------------- |
@@ -62,11 +67,24 @@ Everything else comes from env files (`env_file:`) or build args; there is no
 ```
 
 Sem argumentos o mesmo script reusa a URL salva em `PLANE_PUBLIC_URL` (ou detecta
-o IPv6 do host) e executa todas as etapas — veja a seção 4.
+o IPv6 do host) e executa todas as etapas — veja a seção 4. Para apontar os
+volumes de dados para outro diretório raiz, informe `--data-dir`:
+
+```bash
+/root/workspace-hd/projetos/plane/deploy/all-in-one/scripts/deploy.sh \
+  --public-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]:8443" \
+  --data-dir /srv/plane/data
+```
 
 ## 1. Docker IPv6 support
 
 Published ports on an IPv6 front end need `ip6tables` enabled in Docker.
+
+`deploy.sh` fills every variable the stack needs before Compose runs: root `.env`
+(`PLANE_PUBLIC_URL`, `PLANE_DATA_DIR`, proxy port, credentials), `apps/api/.env`
+(URLs, CORS/CSRF origin, MinIO scheme), `apps/{web,admin,space,live}/.env`
+(`VITE_*` plus live URLs) and the front build args (`VITE_*` from
+`PLANE_PUBLIC_URL`).
 
 `deploy.sh` does it automatically when the resolved URL is an IPv6 literal: it
 backs up `/etc/docker/daemon.json`, merges `{ "ip6tables": true }` and restarts
@@ -117,7 +135,7 @@ deploy/all-in-one/scripts/deploy.sh \
 
 It performs, in order:
 
-1. `gen-envs.sh` with the host/IPv6 derived from the URL (if env files are missing);
+1. `gen-envs.sh` with the host/IPv6 and `--data-dir` derived from the flags (if env files are missing; an existing `.env` still gets `PLANE_PUBLIC_URL`, ports and `PLANE_DATA_DIR` updated);
 2. `set-frontend-urls.sh --base-url …`, which updates
    `apps/{web,admin,space,live}/.env`, `apps/api/.env` (`WEB_URL` and the other
    `*_BASE_URL`, `CORS_ALLOWED_ORIGINS`/CSRF origin, `MINIO_ENDPOINT_SSL`) and the

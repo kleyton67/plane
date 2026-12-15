@@ -49,6 +49,12 @@ for app in web admin space live; do
     grep -q "^${key}=" "${env_file}" || continue
     set_env_var "${env_file}" "${key}" "\"${BASE}\""
   done
+  if [[ "${app}" == "live" ]]; then
+    for key in WEB_BASE_URL LIVE_BASE_URL; do
+      grep -q "^${key}=" "${env_file}" || continue
+      set_env_var "${env_file}" "${key}" "\"${BASE}\""
+    done
+  fi
   log "updated ${env_file#"${REPO_ROOT}"/}"
 done
 
