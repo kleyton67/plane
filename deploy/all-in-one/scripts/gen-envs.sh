@@ -40,7 +40,13 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -n "${SECRET}" ]] || SECRET="$(random_secret)"
+# Reuse the secret already present when only some env files are missing; a fresh
+# random secret against an existing database volume breaks authentication.
+if [[ -z "${SECRET}" ]]; then
+  SECRET="$(read_env_var "${REPO_ROOT}/.env" POSTGRES_PASSWORD)"
+  [[ -n "${SECRET}" ]] || SECRET="$(read_env_var "${REPO_ROOT}/apps/api/.env" SECRET_KEY)"
+  [[ -n "${SECRET}" ]] || SECRET="$(random_secret)"
+fi
 
 render() {
   local template="$1" destination="$2"

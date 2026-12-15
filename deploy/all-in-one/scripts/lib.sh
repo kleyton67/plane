@@ -27,9 +27,12 @@ resolve_docker() {
     DOCKER=(docker)
     return
   fi
-  if command -v sudo >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then
-    DOCKER=(sudo docker)
-    return
+  if command -v sudo >/dev/null 2>&1; then
+    # Passwordless sudo first; fall back to an interactive prompt on a TTY.
+    if sudo -n docker info >/dev/null 2>&1 || { [[ -t 0 ]] && sudo docker info >/dev/null 2>&1; }; then
+      DOCKER=(sudo docker)
+      return
+    fi
   fi
   die "cannot talk to the Docker daemon; add your user to the docker group or run this with sudo"
 }
@@ -48,11 +51,24 @@ detect_global_ipv6() {
   fi
 }
 
-# Read KEY from an env file, stripping surrounding quotes.
+# Read KEY from an env file (last assignment wins). Handles an optional `export`,
+# surrounding whitespace, CRLF and single or double quotes. Always exits 0 so a
+# missing key never trips `set -e` at the call site.
 read_env_var() {
-  local file="$1" key="$2"
+  local file="$1" key="$2" line value
   [[ -f "${file}" ]] || return 0
-  grep -E "^${key}=" "${file}" | tail -n1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'
+  line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "${file}" | tail -n1 || true)"
+  [[ -n "${line}" ]] || return 0
+  value="${line#*=}"
+  value="${value%$'\r'}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  if [[ "${value}" =~ ^\"(.*)\"$ ]]; then
+    value="${BASH_REMATCH[1]}"
+  elif [[ "${value}" =~ ^\'(.*)\'$ ]]; then
+    value="${BASH_REMATCH[1]}"
+  fi
+  printf '%s\n' "${value}"
 }
 
 # Absolute path of a maybe-relative directory, resolved against the repo root.
@@ -68,10 +84,11 @@ resolve_path() {
   fi
 }
 
+# Data directory: shell env wins over .env (same precedence Docker Compose uses).
 data_dir() {
   local from_env="${PLANE_DATA_DIR:-}"
-  if [[ -z "${from_env}" && -f "${REPO_ROOT}/.env" ]]; then
-    from_env="$(grep -E '^PLANE_DATA_DIR=' "${REPO_ROOT}/.env" | tail -n1 | cut -d= -f2- | tr -d '"' || true)"
+  if [[ -z "${from_env}" ]]; then
+    from_env="$(read_env_var "${REPO_ROOT}/.env" PLANE_DATA_DIR)"
   fi
   resolve_path "${from_env:-./data}"
 }
@@ -86,27 +103,31 @@ random_secret() {
 
 # Parse a public base URL into globals used by the deploy scripts.
 # Accepts https://plane.example.com, https://[2804:...:70f5]:8443 and http://host:8080.
-# Sets: PUBLIC_SCHEME, PUBLIC_HOST, PUBLIC_PORT, PUBLIC_IPV6, PUBLIC_ORIGIN.
+# Sets: PUBLIC_SCHEME, PUBLIC_AUTHORITY, PUBLIC_HOST, PUBLIC_PORT,
+#       PUBLIC_HAS_PORT (1 when the URL spelled the port out), PUBLIC_IPV6,
+#       PUBLIC_ORIGIN.
 parse_public_url() {
   local url="${1%/}"
   [[ "${url}" =~ ^(https?)://([^/]+)(/.*)?$ ]] || die "invalid public URL: ${1}"
   PUBLIC_SCHEME="${BASH_REMATCH[1]}"
-  local authority="${BASH_REMATCH[2]}"
+  PUBLIC_AUTHORITY="${BASH_REMATCH[2]}"
   [[ -n "${BASH_REMATCH[3]:-}" ]] && warn "ignoring the path in ${1}; use the origin only"
 
   PUBLIC_IPV6=""
-  if [[ "${authority}" == \[*\]* ]]; then
-    PUBLIC_IPV6="${authority#\[}"
+  PUBLIC_HAS_PORT=0
+  if [[ "${PUBLIC_AUTHORITY}" == \[*\]* ]]; then
+    PUBLIC_IPV6="${PUBLIC_AUTHORITY#\[}"
     PUBLIC_IPV6="${PUBLIC_IPV6%%\]*}"
-    local rest="${authority#*\]}"
+    local rest="${PUBLIC_AUTHORITY#*\]}"
     PUBLIC_HOST="${PUBLIC_IPV6}"
     PUBLIC_PORT="${rest#:}"
     [[ "${PUBLIC_PORT}" == "${rest}" ]] && PUBLIC_PORT=""
   else
-    PUBLIC_HOST="${authority%%:*}"
-    PUBLIC_PORT="${authority#*:}"
-    [[ "${PUBLIC_PORT}" == "${authority}" ]] && PUBLIC_PORT=""
+    PUBLIC_HOST="${PUBLIC_AUTHORITY%%:*}"
+    PUBLIC_PORT="${PUBLIC_AUTHORITY#*:}"
+    [[ "${PUBLIC_PORT}" == "${PUBLIC_AUTHORITY}" ]] && PUBLIC_PORT=""
   fi
+  [[ -n "${PUBLIC_PORT}" ]] && PUBLIC_HAS_PORT=1
 
   if [[ -z "${PUBLIC_PORT}" ]]; then
     if [[ "${PUBLIC_SCHEME}" == "https" ]]; then
@@ -115,7 +136,7 @@ parse_public_url() {
       PUBLIC_PORT=80
     fi
   fi
-  PUBLIC_ORIGIN="${PUBLIC_SCHEME}://${authority}"
+  PUBLIC_ORIGIN="${PUBLIC_SCHEME}://${PUBLIC_AUTHORITY}"
 }
 
 # Set (or append) KEY=VALUE in an env file without restructuring it.

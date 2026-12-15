@@ -19,6 +19,17 @@ plane/
 └── data/                         # generated: pgdata, redis, mq, minio, caddy
 ```
 
+## Exemplo de uso
+
+```bash
+# neste checkout, com IPv6 público e porta 8443
+/root/workspace-hd/projetos/plane/deploy/all-in-one/scripts/deploy.sh \
+  --public-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]:8443"
+```
+
+Sem argumentos o mesmo script reusa a URL salva em `PLANE_PUBLIC_URL` (ou detecta
+o IPv6 do host) e executa todas as etapas — veja a seção 4.
+
 The front ends are built with `docker/front.dev.Dockerfile` and run their Vite
 dev servers from the image, matching `docker-compose-allinone.yml`. The API uses
 `apps/api/Dockerfile.dev` and `docker-entrypoint-api-local.sh` (Django
@@ -120,6 +131,8 @@ sudo proxy/trust-ca.sh
 
 ```bash
 deploy/all-in-one/scripts/deploy.sh
+# ou, pelo caminho absoluto deste checkout:
+/root/workspace-hd/projetos/plane/deploy/all-in-one/scripts/deploy.sh
 ```
 
 No arguments are required. It resolves the public URL (the saved

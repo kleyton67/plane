@@ -73,6 +73,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "${PORT}" && ! "${PORT}" =~ ^[0-9]+$ ]]; then
+  die "--port must be a number between 1 and 65535 (got: ${PORT})"
+fi
+
 require_repo
 resolve_docker
 
@@ -101,20 +105,25 @@ fi
 
 parse_public_url "${PUBLIC_URL}"
 PUBLIC_URL="${PUBLIC_ORIGIN}"
+# `--port` sets the port of the origin when the URL did not spell one out
+# (whether it came from --public-url or from the saved PLANE_PUBLIC_URL).
+if [[ -n "${PORT}" && "${PUBLIC_HAS_PORT}" -eq 0 ]]; then
+  PUBLIC_URL="${PUBLIC_SCHEME}://${PUBLIC_AUTHORITY}:${PORT}"
+  parse_public_url "${PUBLIC_URL}"
+fi
 if [[ -n "${PUBLIC_IPV6}" ]]; then
   IPV6="${IPV6:-${PUBLIC_IPV6}}"
 elif [[ -z "${HOST}" ]]; then
   HOST="${PUBLIC_HOST}"
 fi
 
-DATA="$(data_dir)"
-CERT="${DATA}/caddy/custom-certs/plane.crt"
-
 log "public URL: ${PUBLIC_URL}"
-log "data dir:   ${DATA}"
-log "certificate: ${CERT}"
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then
+  DATA="$(data_dir)"
+  CERT="${DATA}/caddy/custom-certs/plane.crt"
+  log "data dir:   ${DATA} (from the current .env, if any)"
+  log "certificate: ${CERT}"
   build_flag=""; [[ "${BUILD}" -eq 1 ]] && build_flag=" --build"
   env_action="render/refresh"; [[ "${SKIP_ENVS}" -eq 1 ]] && env_action="keep"
   verify_action="yes"; [[ "${VERIFY}" -eq 0 ]] && verify_action="no"
@@ -143,6 +152,13 @@ fi
 [[ -f "${REPO_ROOT}/.env" ]] || die "missing ${REPO_ROOT}/.env; run gen-envs.sh first"
 [[ -f "${REPO_ROOT}/apps/api/.env" ]] || die "missing apps/api/.env; run gen-envs.sh first"
 
+# Resolved after the env files exist: PLANE_DATA_DIR lives in the root .env that
+# gen-envs.sh may have just created.
+DATA="$(data_dir)"
+CERT="${DATA}/caddy/custom-certs/plane.crt"
+log "data dir:   ${DATA}"
+log "certificate: ${CERT}"
+
 # ---- one origin for API and front ends -------------------------------------
 "${SCRIPT_DIR}/set-frontend-urls.sh" --base-url "${PUBLIC_URL}"
 
@@ -161,21 +177,24 @@ PY
 }
 
 if [[ -n "${PUBLIC_IPV6}" ]]; then
-  if ip6tables_enabled; then
-    log "docker ip6tables already enabled"
-  elif [[ "${ENABLE_IP6TABLES}" -eq 0 ]]; then
-    warn "IPv6 URL but docker ip6tables is disabled; published ports may not answer over IPv6"
+  if [[ "${ENABLE_IP6TABLES}" -eq 0 ]]; then
+    warn "IPv6 URL but --no-ip6tables was given; make sure Docker already has ip6tables enabled"
   else
-    log "enabling docker ip6tables"
-    running="$("${DOCKER[@]}" ps -q | wc -l | tr -d ' ')"
-    if [[ "${running}" -eq 0 ]]; then
-      "${SCRIPT_DIR}/docker-ip6tables.sh" --restart
-    elif [[ "${RESTART_DOCKER}" -eq 1 ]]; then
-      "${SCRIPT_DIR}/docker-ip6tables.sh" --restart
+    require_cmd python3
+    if ip6tables_enabled; then
+      log "docker ip6tables already enabled"
     else
-      "${SCRIPT_DIR}/docker-ip6tables.sh"
-      warn "docker was not restarted (${running} containers running). Re-run with --restart-docker"
-      warn "or restart it yourself before relying on IPv6 access."
+      log "enabling docker ip6tables"
+      running="$("${DOCKER[@]}" ps -q | wc -l | tr -d ' ')"
+      if [[ "${running}" -eq 0 ]]; then
+        "${SCRIPT_DIR}/docker-ip6tables.sh" --restart
+      elif [[ "${RESTART_DOCKER}" -eq 1 ]]; then
+        "${SCRIPT_DIR}/docker-ip6tables.sh" --restart
+      else
+        "${SCRIPT_DIR}/docker-ip6tables.sh"
+        warn "docker was not restarted (${running} containers running). Re-run with --restart-docker"
+        warn "or restart it yourself before relying on IPv6 access."
+      fi
     fi
   fi
 fi
@@ -224,7 +243,7 @@ wait_for_migrator() {
     return
   fi
   local container status attempt
-  container="$(compose ps -q migrator || true)"
+  container="$(compose ps -a -q migrator || true)"
   if [[ -z "${container}" ]]; then
     warn "could not find the migrator container; check the logs"
     return

@@ -29,6 +29,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# An IPv6 literal passed as --host belongs in the IP SAN, not in DNS:.
+HOST="${HOST#[}"
+HOST="${HOST%]}"
+if [[ "${HOST}" == *:* ]]; then
+  IPV6="${IPV6:-${HOST}}"
+  HOST="plane.home.arpa"
+fi
+
 require_cmd openssl
 DATA="$(data_dir)"
 CERT_DIR="${DATA}/caddy/custom-certs"

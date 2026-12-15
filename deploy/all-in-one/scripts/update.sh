@@ -30,6 +30,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 require_repo
+resolve_docker
 
 if [[ "${SKIP_PULL}" -eq 0 ]]; then
   require_cmd git
@@ -39,7 +40,7 @@ if [[ "${SKIP_PULL}" -eq 0 ]]; then
 fi
 
 compose() {
-  docker compose --project-directory "${REPO_ROOT}" -f "${COMPOSE_FILE}" "$@"
+  "${DOCKER[@]}" compose --project-directory "${REPO_ROOT}" -f "${COMPOSE_FILE}" "$@"
 }
 
 if [[ "${REBUILD_ALL}" -eq 1 ]]; then
