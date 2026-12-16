@@ -13,8 +13,8 @@
 	rate_limit {
 		zone static {
 			key {client_ip}
-			events 300
-			window 1m
+			events {$STATIC_RATE_LIMIT_EVENTS:3000}
+			window {$STATIC_RATE_LIMIT_WINDOW:1m}
 		}
 	}
 

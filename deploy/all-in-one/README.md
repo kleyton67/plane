@@ -252,6 +252,33 @@ docker compose -f docker-compose-allinone.yml restart web admin space live
 docker compose -f docker-compose-allinone.yml down          # data stays in ./data
 ```
 
+## Rate limits (429 Too Many Requests)
+
+Two layers can return 429:
+
+| Layer                                       | What it limits                                                                                                                                                                                                 | Where to tune                                                       | Default                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------- | ----- | --------------- | --------------------------------------------------------------------------- |
+| API (Django/DRF)                            | anonymous API calls (`ANON_RATE_LIMIT`), asset downloads (`ASSET_RATE_LIMIT`), auth/sign-in POSTs (`AUTHENTICATION_RATE_LIMIT`), API tokens (`API_KEY_RATE_LIMIT`) — in `apps/api/.env`, format `<num>/<second | minute                                                              | hour                   | day>` | `apps/api/.env` | `300/minute` anon, `30/minute` asset, `60/minute` auth, `60/minute` API key |
+| Static front servers (`web`, `admin` Caddy) | static asset and page requests per client IP                                                                                                                                                                   | root `.env`: `STATIC_RATE_LIMIT_EVENTS`, `STATIC_RATE_LIMIT_WINDOW` | `3000` events per `1m` |
+
+Apply a change after editing the env files:
+
+```bash
+# API limits (settings are read at process start)
+docker compose -f docker-compose-allinone.yml up -d --no-deps --force-recreate api worker beat-worker
+# static limits (Caddy reads the env at container start)
+docker compose -f docker-compose-allinone.yml up -d --no-deps --force-recreate web admin
+```
+
+The first deploy after pulling the change that made these limits configurable
+requires a rebuild (`deploy/all-in-one/scripts/deploy.sh`) because the API
+settings and the front Caddyfiles live in the images.
+
+Note: behind Docker's published ports or a NAT, several clients can share one
+client IP (the API logs show `172.x` as `remote_addr`), so they also share one
+throttle bucket; raise `ANON_RATE_LIMIT` and `STATIC_RATE_LIMIT_EVENTS` when the
+whole site sits behind one address.
+
 ## Troubleshooting
 
 - **RabbitMQ restart loop** — `data/mq` must be owned by `999:999`.

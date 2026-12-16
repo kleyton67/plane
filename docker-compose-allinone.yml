@@ -173,6 +173,9 @@ services:
         <<: *front-env-args
     restart: unless-stopped
     networks: [plane_net]
+    environment:
+      STATIC_RATE_LIMIT_EVENTS: ${STATIC_RATE_LIMIT_EVENTS:-3000}
+      STATIC_RATE_LIMIT_WINDOW: ${STATIC_RATE_LIMIT_WINDOW:-1m}
     depends_on:
       api:
         condition: service_started
@@ -187,6 +190,9 @@ services:
         VITE_WEB_BASE_PATH: ""
     restart: unless-stopped
     networks: [plane_net]
+    environment:
+      STATIC_RATE_LIMIT_EVENTS: ${STATIC_RATE_LIMIT_EVENTS:-3000}
+      STATIC_RATE_LIMIT_WINDOW: ${STATIC_RATE_LIMIT_WINDOW:-1m}
     depends_on:
       api:
         condition: service_started
