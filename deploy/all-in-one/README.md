@@ -302,6 +302,31 @@ client IP (the API logs show `172.x` as `remote_addr`), so they also share one
 throttle bucket; raise `ANON_RATE_LIMIT` and `STATIC_RATE_LIMIT_EVENTS` when the
 whole site sits behind one address.
 
+## Criação de conta: senha forte (erro PASSWORD_TOO_WEAK)
+
+O formulário de cadastro (web, space e o setup inicial do god-mode) só libera o
+envio quando a senha tem **8+ caracteres, 1 maiúscula, 1 minúscula, 1 número e 1
+caractere especial** (`!@#$%^&*()-_+=[]{}|;:'",.<>?/`). A API, porém, também
+avalia a senha com o estimador **zxcvbn** e exige **score >= 3**: senhas
+previsíveis são rejeitadas com o código `PASSWORD_TOO_WEAK` (5021), exibido como
+_"Password too weak — Please use a stronger password."_ mesmo que o medidor do
+front tenha mostrado "Password is strong".
+
+São rejeitadas senhas que combinam palavra comum/nome/marca/ano/teclado com
+número ou símbolo, por exemplo: `Admin@123`, `Plane@123`, `Brasil@123`,
+`Password1!`, `Qwerty@123`, `Abc@12345`, `Aa1!aaaa`.
+
+Para os usuários criarem a conta sem erro, oriente a usar uma frase com palavras
+não relacionadas ou uma sequência aleatória, mantendo as 4 classes de caracteres.
+Exemplos que passam na validação (não reutilize exatamente estes):
+
+- `Chuva-Verde-42#Lua`
+- `Vermelho-Orbita-84#Trem`
+- `K9#vQ2$mL7@pR4x`
+
+O log da API confirma o motivo com a linha `Password is not strong enough` no
+logger `plane.authentication` (não é erro de deploy/ambiente).
+
 ## Troubleshooting
 
 - **RabbitMQ restart loop** — `data/mq` must be owned by `999:999`.
