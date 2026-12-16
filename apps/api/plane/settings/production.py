@@ -94,5 +94,12 @@ LOGGING = {
             "handlers": ["console"],
             "propagate": False,
         },
+        # CSRF rejections happen in middleware before the request logger runs;
+        # keep Django's reason (missing cookie, bad origin, token mismatch) visible.
+        "django.security.csrf": {
+            "level": "WARNING",
+            "handlers": ["console"],
+            "propagate": False,
+        },
     },
 }
