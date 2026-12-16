@@ -67,13 +67,19 @@ Everything else comes from env files (`env_file:`) or build args; there is no
 ```
 
 Sem argumentos o mesmo script reusa a URL salva em `PLANE_PUBLIC_URL` (ou detecta
-o IPv6 do host) e executa todas as etapas — veja a seção 4. Para apontar os
-volumes de dados para outro diretório raiz, informe `--data-dir`:
+o IPv6 do host) e executa todas as etapas — veja a seção 4. Para HTTPS numa porta
+própria (por exemplo 8043) use `--ssl-port`; para apontar os volumes de dados
+para outro diretório raiz, informe `--data-dir`:
 
 ```bash
 /root/workspace-hd/projetos/plane/deploy/all-in-one/scripts/deploy.sh \
   --public-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]:8443" \
   --data-dir /srv/plane/data
+
+# HTTPS na 8043 (o --ssl-port também vira a porta da URL quando ela não tem porta)
+/root/workspace-hd/projetos/plane/deploy/all-in-one/scripts/deploy.sh \
+  --public-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]" \
+  --ssl-port 8043
 ```
 
 ## 1. Docker IPv6 support
@@ -254,8 +260,13 @@ docker compose -f docker-compose-allinone.yml down          # data stays in ./da
 - **Plane unreachable over IPv6** — confirm `ip6tables` in
   `/etc/docker/daemon.json`, restart Docker, and check the proxy binding with
   `docker compose -f docker-compose-allinone.yml port proxy 443`.
-- **Every POST returns 403** — a scheme mismatch between the page URL and
-  `CORS_ALLOWED_ORIGINS`/`VITE_*_BASE_URL`.
+- **Every POST returns 403 / “CSRF Verification Failed”** — the page URL does not
+  match `--public-url` (scheme, host or port). Example: deployed with
+  `--public-url http://[v6] --port 8080` but opened `https://[v6]` or
+  `https://[v6]:8043` — the admin app posts to the http URL and Django rejects the
+  Origin. Deploy with the exact origin you browse, e.g.
+  `--public-url "https://[v6]" --ssl-port 8043` and open
+  `https://[v6]:8043/god-mode/`.
 - **Front ends show stale URLs** — the URLs are baked at build time; run
   `deploy.sh` (or `docker compose build web admin space live` after
   `set-frontend-urls.sh`) instead of only restarting the containers.

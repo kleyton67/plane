@@ -21,6 +21,8 @@ PUBLIC_URL=""
 HOST=""
 IPV6=""
 PORT=""
+HTTP_PORT_OPTION=""
+HTTPS_PORT_OPTION=""
 SKIP_ENVS=0
 BUILD=1
 FORCE_CERTS=0
@@ -39,7 +41,11 @@ Usage: deploy.sh [options]
                        PLANE_PUBLIC_URL, the host's global IPv6, or plane.home.arpa.
                          --public-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]:8443"
                          --public-url https://plane.example.com
-  --port <port>        Port for the URL when it is derived automatically (default 443)
+  --port <port>        Port of the public URL when it does not spell one out
+                       (used for the scheme in --public-url)
+  --http-port <port>   Host port published for HTTP  (compose PLANE_HTTP_PORT)
+  --https-port <port>  Host port published for HTTPS (compose PLANE_HTTPS_PORT)
+  --ssl-port <port>    Alias for --https-port
   --host <name>        Host name for the certificate when not passing --public-url
   --ipv6 <addr>        IPv6 for the certificate when not passing --public-url
   --data-dir PATH      Host root directory for the data volumes (Postgres, Redis,
@@ -63,6 +69,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --public-url) PUBLIC_URL="${2:?--public-url needs a value}"; shift 2 ;;
     --port) PORT="${2:?--port needs a value}"; shift 2 ;;
+    --http-port) HTTP_PORT_OPTION="${2:?--http-port needs a value}"; shift 2 ;;
+    --https-port|--ssl-port) HTTPS_PORT_OPTION="${2:?$1 needs a value}"; shift 2 ;;
     --host) HOST="${2:?--host needs a value}"; shift 2 ;;
     --ipv6) IPV6="${2:?--ipv6 needs a value}"; shift 2 ;;
     --data-dir|--root-path|--volumes-path) DATA_DIR_OPTION="${2:?$1 needs a value}"; shift 2 ;;
@@ -79,9 +87,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -n "${PORT}" && ! "${PORT}" =~ ^[0-9]+$ ]]; then
-  die "--port must be a number between 1 and 65535 (got: ${PORT})"
-fi
+validate_port() {
+  local label="$1" value="$2"
+  [[ -z "${value}" ]] && return 0
+  [[ "${value}" =~ ^[0-9]+$ ]] && (( 10#${value} >= 1 && 10#${value} <= 65535 )) || \
+    die "${label} must be a number between 1 and 65535 (got: ${value})"
+}
+validate_port "--port" "${PORT}"
+validate_port "--http-port" "${HTTP_PORT_OPTION}"
+validate_port "--https-port/--ssl-port" "${HTTPS_PORT_OPTION}"
 
 if [[ -n "${DATA_DIR_OPTION}" ]]; then
   DATA_DIR_OPTION="$(normalize_path_option "${DATA_DIR_OPTION}")"
@@ -118,11 +132,30 @@ fi
 
 parse_public_url "${PUBLIC_URL}"
 PUBLIC_URL="${PUBLIC_ORIGIN}"
-# `--port` sets the port of the origin when the URL did not spell one out
-# (whether it came from --public-url or from the saved PLANE_PUBLIC_URL).
-if [[ -n "${PORT}" && "${PUBLIC_HAS_PORT}" -eq 0 ]]; then
-  PUBLIC_URL="${PUBLIC_SCHEME}://${PUBLIC_AUTHORITY}:${PORT}"
-  parse_public_url "${PUBLIC_URL}"
+# The URL port when the URL did not spell one out: --port wins, otherwise the
+# port matching the URL scheme (--https-port for https, --http-port for http).
+if [[ "${PUBLIC_HAS_PORT}" -eq 0 ]]; then
+  URL_PORT="${PORT}"
+  if [[ -z "${URL_PORT}" ]]; then
+    if [[ "${PUBLIC_SCHEME}" == "https" ]]; then
+      URL_PORT="${HTTPS_PORT_OPTION}"
+    else
+      URL_PORT="${HTTP_PORT_OPTION}"
+    fi
+  fi
+  if [[ -n "${URL_PORT}" ]]; then
+    PUBLIC_URL="${PUBLIC_SCHEME}://${PUBLIC_AUTHORITY}:${URL_PORT}"
+    parse_public_url "${PUBLIC_URL}"
+  fi
+fi
+# Refuse a URL whose port contradicts the port flag for its scheme.
+if [[ "${PUBLIC_HAS_PORT}" -eq 1 ]]; then
+  if [[ "${PUBLIC_SCHEME}" == "https" && -n "${HTTPS_PORT_OPTION}" && "${HTTPS_PORT_OPTION}" != "${PUBLIC_PORT}" ]]; then
+    die "--public-url uses https port ${PUBLIC_PORT} but --https-port/--ssl-port is ${HTTPS_PORT_OPTION}"
+  fi
+  if [[ "${PUBLIC_SCHEME}" == "http" && -n "${HTTP_PORT_OPTION}" && "${HTTP_PORT_OPTION}" != "${PUBLIC_PORT}" ]]; then
+    die "--public-url uses http port ${PUBLIC_PORT} but --http-port is ${HTTP_PORT_OPTION}"
+  fi
 fi
 if [[ -n "${PUBLIC_IPV6}" ]]; then
   IPV6="${IPV6:-${PUBLIC_IPV6}}"
@@ -140,11 +173,15 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
   build_flag=""; [[ "${BUILD}" -eq 1 ]] && build_flag=" --build"
   env_action="render/refresh"; [[ "${SKIP_ENVS}" -eq 1 ]] && env_action="keep"
   verify_action="yes"; [[ "${VERIFY}" -eq 0 ]] && verify_action="no"
+  http_port="${HTTP_PORT_OPTION:-$(read_env_var "${REPO_ROOT}/.env" PLANE_HTTP_PORT)}"
+  https_port="${HTTPS_PORT_OPTION:-$(read_env_var "${REPO_ROOT}/.env" PLANE_HTTPS_PORT)}"
+  if [[ -z "${HTTP_PORT_OPTION}" && "${PUBLIC_SCHEME}" == "http" ]]; then http_port="${PUBLIC_PORT}"; fi
+  if [[ -z "${HTTPS_PORT_OPTION}" && "${PUBLIC_SCHEME}" == "https" ]]; then https_port="${PUBLIC_PORT}"; fi
   cat <<EOF
 
 Plan:
   1. env files:               ${env_action} (${REPO_ROOT}/{.env,apps/*/.env})
-  2. URLs/CORS/port:          ${PUBLIC_ORIGIN} (proxy port ${PUBLIC_PORT})
+  2. URLs/CORS/port:          ${PUBLIC_ORIGIN} (proxy ports http=${http_port:-80} https=${https_port:-443})
   3. certificate:             host=${HOST:-<default>} ipv6=${IPV6:-<none>} force=$([[ "${FORCE_CERTS}" -eq 1 ]] && echo yes || echo no)
   4. data dirs:               ${DATA}/{redis,mq,minio,pgdata,caddy}
   5. compose:                 up -d${build_flag}
@@ -182,6 +219,16 @@ log "certificate: ${CERT}"
 
 # ---- one origin for API and front ends -------------------------------------
 "${SCRIPT_DIR}/set-frontend-urls.sh" --base-url "${PUBLIC_URL}"
+
+# Publish the requested ports on the proxy (set-frontend-urls already wrote the
+# one tied to the URL scheme; explicit flags override both listeners).
+if [[ -n "${HTTP_PORT_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/.env" PLANE_HTTP_PORT "${HTTP_PORT_OPTION}"
+fi
+if [[ -n "${HTTPS_PORT_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/.env" PLANE_HTTPS_PORT "${HTTPS_PORT_OPTION}"
+fi
+log "proxy ports: http=$(read_env_var "${REPO_ROOT}/.env" PLANE_HTTP_PORT), https=$(read_env_var "${REPO_ROOT}/.env" PLANE_HTTPS_PORT)"
 
 # ---- docker ip6tables when the URL is IPv6 ---------------------------------
 ip6tables_enabled() {
