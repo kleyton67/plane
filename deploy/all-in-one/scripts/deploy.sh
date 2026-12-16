@@ -353,6 +353,34 @@ if [[ "${VERIFY}" -eq 1 ]] && command -v curl >/dev/null 2>&1; then
     code="$(curl -k -s -o /dev/null -w '%{http_code}' --max-time 10 "${PUBLIC_ORIGIN}${path}" || echo "000")"
     printf '  %-14s %s\n' "${path}" "${code}"
   done
+
+  # CSRF sanity check: the admin setup form posts natively to the API. Fetch a
+  # token and submit an empty sign-up; the view redirects (302) once CSRF
+  # passes, so a 403 here points at cookies/origin/trusted origins.
+  csrf_jar="$(mktemp)"; csrf_body="$(mktemp)"; csrf_resp="$(mktemp)"
+  csrf_status="$(curl -k -s -o "${csrf_body}" -w '%{http_code}' -c "${csrf_jar}" \
+    -H "Origin: ${PUBLIC_ORIGIN}" "${PUBLIC_ORIGIN}/auth/get-csrf-token/" || echo "000")"
+  if [[ "${csrf_status}" == "200" ]]; then
+    csrf_token="$(sed -n 's/.*"csrf_token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${csrf_body}" | head -n1)"
+    if [[ -n "${csrf_token}" ]]; then
+      post_status="$(curl -k -s -o "${csrf_resp}" -w '%{http_code}' -b "${csrf_jar}" \
+        -H "Origin: ${PUBLIC_ORIGIN}" -H "Referer: ${PUBLIC_ORIGIN}/god-mode/" \
+        --data-urlencode "csrfmiddlewaretoken=${csrf_token}" \
+        "${PUBLIC_ORIGIN}/api/instances/admins/sign-up/" || echo "000")"
+      if [[ "${post_status}" == "403" ]]; then
+        warn "CSRF check failed: POST /api/instances/admins/sign-up/ returned 403"
+        warn "check: docker compose -f docker-compose-allinone.yml logs api | grep -i forbidden"
+        warn "if the host was previously opened over https, clear its cookies and retry"
+      else
+        log "CSRF check passed (sign-up returned HTTP ${post_status})"
+      fi
+    else
+      warn "CSRF check skipped: no csrf_token in /auth/get-csrf-token/ response"
+    fi
+  else
+    warn "CSRF check skipped: /auth/get-csrf-token/ returned HTTP ${csrf_status}"
+  fi
+  rm -f "${csrf_jar}" "${csrf_body}" "${csrf_resp}"
 fi
 
 cat <<EOF

@@ -267,6 +267,12 @@ docker compose -f docker-compose-allinone.yml down          # data stays in ./da
   Origin. Deploy with the exact origin you browse, e.g.
   `--public-url "https://[v6]" --ssl-port 8043` and open
   `https://[v6]:8043/god-mode/`.
+- **CSRF only after switching http ↔ https on the same host** — cookies are
+  shared across ports; a `Secure` `csrftoken` left by an earlier https visit
+  cannot be overwritten over http, so the POST arrives without a cookie. Clear
+  the site cookies (DevTools → Application → Clear site data) or serve the site
+  on the scheme you use. The deploy smoke test now checks the CSRF flow and
+  prints the reason hint when it fails.
 - **Front ends show stale URLs** — the URLs are baked at build time; run
   `deploy.sh` (or `docker compose build web admin space live` after
   `set-frontend-urls.sh`) instead of only restarting the containers.
