@@ -32,6 +32,12 @@ TRUST_CA=0
 VERIFY=1
 DRY_RUN=0
 DATA_DIR_OPTION=""
+ANON_RATE_LIMIT_OPTION=""
+AUTH_RATE_LIMIT_OPTION=""
+ASSET_RATE_LIMIT_OPTION=""
+API_KEY_RATE_LIMIT_OPTION=""
+STATIC_RATE_LIMIT_OPTION=""
+STATIC_RATE_WINDOW_OPTION=""
 
 usage() {
   cat <<'EOF'
@@ -52,6 +58,12 @@ Usage: deploy.sh [options]
                        RabbitMQ, MinIO, Caddy); written to PLANE_DATA_DIR in .env.
                        Relative paths resolve against the repository root.
   --root-path PATH     Alias for --data-dir (also --volumes-path)
+  --anon-rate-limit RATE      Anonymous API requests (ANON_RATE_LIMIT), e.g. 300/minute
+  --auth-rate-limit RATE      Sign-in/sign-up POSTs (AUTHENTICATION_RATE_LIMIT), e.g. 60/minute
+  --asset-rate-limit RATE     Asset downloads (ASSET_RATE_LIMIT), e.g. 30/minute
+  --api-key-rate-limit RATE   External API tokens (API_KEY_RATE_LIMIT), e.g. 60/minute
+  --static-rate-limit N       Static requests per client IP (STATIC_RATE_LIMIT_EVENTS), e.g. 3000
+  --static-rate-window WINDOW Window of the static limit (STATIC_RATE_LIMIT_WINDOW), e.g. 1m
   --force-certs        Regenerate the certificate even if it already exists
   --no-ip6tables       Do not touch /etc/docker/daemon.json
   --restart-docker     Allow restarting Docker when ip6tables must be enabled and
@@ -74,6 +86,12 @@ while [[ $# -gt 0 ]]; do
     --host) HOST="${2:?--host needs a value}"; shift 2 ;;
     --ipv6) IPV6="${2:?--ipv6 needs a value}"; shift 2 ;;
     --data-dir|--root-path|--volumes-path) DATA_DIR_OPTION="${2:?$1 needs a value}"; shift 2 ;;
+    --anon-rate-limit) ANON_RATE_LIMIT_OPTION="${2:?--anon-rate-limit needs a value}"; shift 2 ;;
+    --auth-rate-limit) AUTH_RATE_LIMIT_OPTION="${2:?--auth-rate-limit needs a value}"; shift 2 ;;
+    --asset-rate-limit) ASSET_RATE_LIMIT_OPTION="${2:?--asset-rate-limit needs a value}"; shift 2 ;;
+    --api-key-rate-limit) API_KEY_RATE_LIMIT_OPTION="${2:?--api-key-rate-limit needs a value}"; shift 2 ;;
+    --static-rate-limit) STATIC_RATE_LIMIT_OPTION="${2:?--static-rate-limit needs a value}"; shift 2 ;;
+    --static-rate-window) STATIC_RATE_WINDOW_OPTION="${2:?--static-rate-window needs a value}"; shift 2 ;;
     --force-certs) FORCE_CERTS=1; shift ;;
     --no-ip6tables) ENABLE_IP6TABLES=0; shift ;;
     --restart-docker) RESTART_DOCKER=1; shift ;;
@@ -96,6 +114,34 @@ validate_port() {
 validate_port "--port" "${PORT}"
 validate_port "--http-port" "${HTTP_PORT_OPTION}"
 validate_port "--https-port/--ssl-port" "${HTTPS_PORT_OPTION}"
+
+validate_drf_rate() {
+  local label="$1" value="$2" num period first
+  [[ -z "${value}" ]] && return 0
+  [[ "${value}" =~ ^[0-9]+/[A-Za-z]+$ ]] || die "${label} must look like 300/minute (got: ${value})"
+  num="${value%%/*}"
+  period="${value#*/}"
+  (( 10#${num} >= 1 )) || die "${label} must start with a positive number (got: ${value})"
+  first="${period:0:1}"
+  first="${first,,}"
+  case "${first}" in
+    s|m|h|d) ;;
+    *) die "${label} period must be second(s), minute(s), hour(s) or day(s) (got: ${value})" ;;
+  esac
+}
+validate_drf_rate "--anon-rate-limit" "${ANON_RATE_LIMIT_OPTION}"
+validate_drf_rate "--auth-rate-limit" "${AUTH_RATE_LIMIT_OPTION}"
+validate_drf_rate "--asset-rate-limit" "${ASSET_RATE_LIMIT_OPTION}"
+validate_drf_rate "--api-key-rate-limit" "${API_KEY_RATE_LIMIT_OPTION}"
+
+if [[ -n "${STATIC_RATE_LIMIT_OPTION}" ]]; then
+  [[ "${STATIC_RATE_LIMIT_OPTION}" =~ ^[0-9]+$ ]] && (( 10#${STATIC_RATE_LIMIT_OPTION} >= 1 )) || \
+    die "--static-rate-limit must be a positive integer (got: ${STATIC_RATE_LIMIT_OPTION})"
+fi
+if [[ -n "${STATIC_RATE_WINDOW_OPTION}" ]]; then
+  [[ "${STATIC_RATE_WINDOW_OPTION}" =~ ^[0-9]+(ms|s|m|h)$ ]] || \
+    die "--static-rate-window must be a duration like 30s, 1m or 1h (got: ${STATIC_RATE_WINDOW_OPTION})"
+fi
 
 if [[ -n "${DATA_DIR_OPTION}" ]]; then
   DATA_DIR_OPTION="$(normalize_path_option "${DATA_DIR_OPTION}")"
@@ -177,6 +223,12 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
   https_port="${HTTPS_PORT_OPTION:-$(read_env_var "${REPO_ROOT}/.env" PLANE_HTTPS_PORT)}"
   if [[ -z "${HTTP_PORT_OPTION}" && "${PUBLIC_SCHEME}" == "http" ]]; then http_port="${PUBLIC_PORT}"; fi
   if [[ -z "${HTTPS_PORT_OPTION}" && "${PUBLIC_SCHEME}" == "https" ]]; then https_port="${PUBLIC_PORT}"; fi
+  anon_rate="${ANON_RATE_LIMIT_OPTION:-$(read_env_var "${REPO_ROOT}/apps/api/.env" ANON_RATE_LIMIT)}"
+  auth_rate="${AUTH_RATE_LIMIT_OPTION:-$(read_env_var "${REPO_ROOT}/apps/api/.env" AUTHENTICATION_RATE_LIMIT)}"
+  asset_rate="${ASSET_RATE_LIMIT_OPTION:-$(read_env_var "${REPO_ROOT}/apps/api/.env" ASSET_RATE_LIMIT)}"
+  api_key_rate="${API_KEY_RATE_LIMIT_OPTION:-$(read_env_var "${REPO_ROOT}/apps/api/.env" API_KEY_RATE_LIMIT)}"
+  static_events="${STATIC_RATE_LIMIT_OPTION:-$(read_env_var "${REPO_ROOT}/.env" STATIC_RATE_LIMIT_EVENTS)}"
+  static_window="${STATIC_RATE_WINDOW_OPTION:-$(read_env_var "${REPO_ROOT}/.env" STATIC_RATE_LIMIT_WINDOW)}"
   cat <<EOF
 
 Plan:
@@ -187,6 +239,7 @@ Plan:
   5. compose:                 up -d${build_flag}
   6. migrator + recreate:     api worker beat-worker web admin space live proxy
   7. smoke test:              ${verify_action}
+  8. rate limits:             api anon=${anon_rate:-default} auth=${auth_rate:-default} asset=${asset_rate:-default} api_key=${api_key_rate:-default}; static=${static_events:-default}/${static_window:-default}
 EOF
   exit 0
 fi
@@ -229,6 +282,29 @@ if [[ -n "${HTTPS_PORT_OPTION}" ]]; then
   set_env_var "${REPO_ROOT}/.env" PLANE_HTTPS_PORT "${HTTPS_PORT_OPTION}"
 fi
 log "proxy ports: http=$(read_env_var "${REPO_ROOT}/.env" PLANE_HTTP_PORT), https=$(read_env_var "${REPO_ROOT}/.env" PLANE_HTTPS_PORT)"
+
+# ---- rate limits ------------------------------------------------------------
+if [[ -n "${ANON_RATE_LIMIT_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/apps/api/.env" ANON_RATE_LIMIT "${ANON_RATE_LIMIT_OPTION}"
+fi
+if [[ -n "${AUTH_RATE_LIMIT_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/apps/api/.env" AUTHENTICATION_RATE_LIMIT "${AUTH_RATE_LIMIT_OPTION}"
+fi
+if [[ -n "${ASSET_RATE_LIMIT_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/apps/api/.env" ASSET_RATE_LIMIT "${ASSET_RATE_LIMIT_OPTION}"
+fi
+if [[ -n "${API_KEY_RATE_LIMIT_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/apps/api/.env" API_KEY_RATE_LIMIT "${API_KEY_RATE_LIMIT_OPTION}"
+fi
+if [[ -n "${STATIC_RATE_LIMIT_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/.env" STATIC_RATE_LIMIT_EVENTS "${STATIC_RATE_LIMIT_OPTION}"
+fi
+if [[ -n "${STATIC_RATE_WINDOW_OPTION}" ]]; then
+  set_env_var "${REPO_ROOT}/.env" STATIC_RATE_LIMIT_WINDOW "${STATIC_RATE_WINDOW_OPTION}"
+fi
+if [[ -n "${ANON_RATE_LIMIT_OPTION}${AUTH_RATE_LIMIT_OPTION}${ASSET_RATE_LIMIT_OPTION}${API_KEY_RATE_LIMIT_OPTION}${STATIC_RATE_LIMIT_OPTION}${STATIC_RATE_WINDOW_OPTION}" ]]; then
+  log "rate limits: api anon=$(read_env_var "${REPO_ROOT}/apps/api/.env" ANON_RATE_LIMIT), auth=$(read_env_var "${REPO_ROOT}/apps/api/.env" AUTHENTICATION_RATE_LIMIT), asset=$(read_env_var "${REPO_ROOT}/apps/api/.env" ASSET_RATE_LIMIT), api_key=$(read_env_var "${REPO_ROOT}/apps/api/.env" API_KEY_RATE_LIMIT); static=$(read_env_var "${REPO_ROOT}/.env" STATIC_RATE_LIMIT_EVENTS)/$(read_env_var "${REPO_ROOT}/.env" STATIC_RATE_LIMIT_WINDOW)"
+fi
 
 # ---- docker ip6tables when the URL is IPv6 ---------------------------------
 ip6tables_enabled() {

@@ -80,6 +80,14 @@ para outro diretório raiz, informe `--data-dir`:
 /root/workspace-hd/projetos/plane/deploy/all-in-one/scripts/deploy.sh \
   --public-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]" \
   --ssl-port 8043
+
+# com limites de requisição mais altos (evita 429 em uso normal/atrás de NAT)
+/root/workspace-hd/projetos/plane/deploy/all-in-one/scripts/deploy.sh \
+  --public-url "https://[2804:14c:49e:102c:9e6b:ff:fe0f:70f5]" \
+  --ssl-port 8043 \
+  --anon-rate-limit 1000/minute \
+  --static-rate-limit 10000 \
+  --data-dir /srv/plane/data
 ```
 
 ## 1. Docker IPv6 support
@@ -261,7 +269,22 @@ Two layers can return 429:
 | API (Django/DRF)                            | anonymous API calls (`ANON_RATE_LIMIT`), asset downloads (`ASSET_RATE_LIMIT`), auth/sign-in POSTs (`AUTHENTICATION_RATE_LIMIT`), API tokens (`API_KEY_RATE_LIMIT`) — in `apps/api/.env`, format `<num>/<second | minute                                                              | hour                   | day>` | `apps/api/.env` | `300/minute` anon, `30/minute` asset, `60/minute` auth, `60/minute` API key |
 | Static front servers (`web`, `admin` Caddy) | static asset and page requests per client IP                                                                                                                                                                   | root `.env`: `STATIC_RATE_LIMIT_EVENTS`, `STATIC_RATE_LIMIT_WINDOW` | `3000` events per `1m` |
 
-Apply a change after editing the env files:
+`deploy.sh` can set all of them and recreate the affected services in one go:
+
+```bash
+deploy/all-in-one/scripts/deploy.sh \
+  --anon-rate-limit 1000/minute \
+  --auth-rate-limit 120/minute \
+  --asset-rate-limit 120/minute \
+  --api-key-rate-limit 300/minute \
+  --static-rate-limit 10000 \
+  --static-rate-window 1m
+```
+
+It validates each value, writes the API keys to `apps/api/.env` and the static
+keys to the root `.env`, and the normal deploy recreate picks them up
+(`--dry-run` prints the resulting values without writing). To change the env
+files by hand instead:
 
 ```bash
 # API limits (settings are read at process start)
