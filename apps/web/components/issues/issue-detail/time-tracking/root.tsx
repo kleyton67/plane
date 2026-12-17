@@ -7,11 +7,10 @@
 import { useEffect, useState } from "react";
 import { observer } from "mobx-react";
 // plane imports
-import { Button } from "@makeplane/propel/components/button";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
-import { TimeTrackingOutline } from "@makeplane/propel/icons";
+import { PlayFilled, SettingsOutline, StopFilled } from "@makeplane/propel/icons";
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
 import type { TIssueWorkLogPayload } from "@plane/types";
@@ -47,7 +46,6 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   const [initialDescription, setInitialDescription] = useState("");
   const [timerStartedAt, setTimerStartedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isSavingTimer, setIsSavingTimer] = useState(false);
   // derived values
   const isTimeTrackingEnabled = !!getProjectById(projectId)?.is_time_tracking_enabled;
   const worklogIds = getWorkLogsByIssueId(issueId) ?? [];
@@ -105,34 +103,19 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
     setTimerStartedAt(startedAt);
   };
 
-  // Starting/stopping only records the interval: the entry is saved immediately with
-  // its real start and end timestamps. Editing later opens the modal prefilled.
-  const handleStopTimer = async () => {
-    if (!timerStartedAt || isSavingTimer) return;
+  // Play/stop and the counter live entirely in the browser. Stopping keeps the
+  // captured interval and opens the modal prefilled; the server only receives the
+  // worklog when the modal is submitted.
+  const handleStopTimer = () => {
+    if (!timerStartedAt) return;
     const endedAt = Math.max(Date.now(), timerStartedAt + 1000);
-    setIsSavingTimer(true);
-    try {
-      await createWorkLog(workspaceSlug, projectId, issueId, {
-        started_at: new Date(timerStartedAt).toISOString(),
-        ended_at: new Date(endedAt).toISOString(),
-        description: "",
-      });
-      window.localStorage.removeItem(timerStorageKey);
-      setTimerStartedAt(null);
-      setToast({
-        type: "success",
-        title: t("common.success"),
-        message: t("entity.add.success", { entity: t("common.worklogs") }),
-      });
-    } catch {
-      setToast({
-        type: "error",
-        title: t("common.error"),
-        message: t("common.errors.default.message"),
-      });
-    } finally {
-      setIsSavingTimer(false);
-    }
+    window.localStorage.removeItem(timerStorageKey);
+    setTimerStartedAt(null);
+    setEditingWorkLogId(null);
+    setInitialStartedAt(new Date(timerStartedAt).toISOString());
+    setInitialEndedAt(new Date(endedAt).toISOString());
+    setInitialDescription("");
+    setIsModalOpen(true);
   };
 
   const handleSubmit = async (data: TIssueWorkLogPayload & { description: string }) => {
@@ -172,28 +155,39 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
           <Tooltip label={t("time_tracking")}>
             <IconButton
               type="button"
-              variant={timerStartedAt ? "primary" : "ghost"}
+              variant="ghost"
               size="sm"
               aria-label={t("time_tracking")}
-              icon={<Icon icon={TimeTrackingOutline} />}
-              disabled={isSavingTimer}
+              icon={
+                <Icon
+                  icon={
+                    timerStartedAt ? (
+                      <StopFilled className="text-danger-primary" />
+                    ) : (
+                      <PlayFilled className="text-success-primary" />
+                    )
+                  }
+                />
+              }
               onClick={() => {
-                if (timerStartedAt) void handleStopTimer();
+                if (timerStartedAt) handleStopTimer();
                 else handleStartTimer();
               }}
             />
           </Tooltip>
           {timerStartedAt && (
-            <span className="text-caption-sm-medium text-primary">{formatDuration(elapsedSeconds)}</span>
+            <span className="text-caption-sm-medium text-danger-primary">{formatDuration(elapsedSeconds)}</span>
           )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            stretch="auto"
-            label={t("common.add")}
-            onClick={openCreateModal}
-          />
+          <Tooltip label={t("common.add")}>
+            <IconButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={t("common.add")}
+              icon={<Icon icon={SettingsOutline} />}
+              onClick={openCreateModal}
+            />
+          </Tooltip>
         </div>
       )}
 
