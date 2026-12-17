@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 # Python imports
+import logging
 import secrets
 import os
 import requests
@@ -15,6 +16,8 @@ from django.utils import timezone
 # Module imports
 from plane.license.models import Instance, InstanceEdition
 from plane.license.bgtasks.telemetry_metrics import push_instance_metrics
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -44,6 +47,15 @@ class Command(BaseCommand):
         except Exception:
             self.stdout.write("Error checking for latest version")
             return fallback_version
+
+    def push_metrics(self):
+        # Telemetry is best-effort: a temporarily unavailable RabbitMQ must not
+        # crash the API container entrypoint and put it in a restart loop.
+        try:
+            push_instance_metrics.delay()
+        except Exception as exc:
+            logger.warning("Could not enqueue instance metrics: %s", exc)
+            self.stdout.write(self.style.WARNING("Could not enqueue instance metrics; continuing startup"))
 
     def handle(self, *args, **options):
         # Check if the instance is registered
@@ -82,6 +94,6 @@ class Command(BaseCommand):
             instance.save()
 
         # Push instance metrics on registration
-        push_instance_metrics.delay()
+        self.push_metrics()
 
         return

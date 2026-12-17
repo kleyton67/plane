@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from plane.license.management.commands import register_instance as register_module
 from plane.license.management.commands.register_instance import Command
 
 
@@ -37,3 +38,16 @@ def test_current_version_is_empty_without_app_version(monkeypatch, tmp_path, app
     (tmp_path / "package.json").write_text(json.dumps({"version": "9.8.7"}))
     monkeypatch.chdir(tmp_path)
     assert Command().check_for_current_version() == ""
+
+
+@pytest.mark.unit
+def test_metrics_enqueue_failure_does_not_fail_startup(monkeypatch):
+    class BrokenTask:
+        @staticmethod
+        def delay():
+            raise RuntimeError("broker unavailable")
+
+    monkeypatch.setattr(register_module, "push_instance_metrics", BrokenTask())
+
+    # Must swallow the broker error instead of aborting the API entrypoint.
+    Command().push_metrics()
