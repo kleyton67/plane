@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react";
 // plane imports
 import { Button } from "@makeplane/propel/components/button";
@@ -46,6 +46,8 @@ export const WorkLogFormModal = observer(function WorkLogFormModal(props: Props)
     initialDescription = "",
     isEditing = false,
   } = props;
+  // refs
+  const formRef = useRef<HTMLFormElement>(null);
   // states
   const [startedAt, setStartedAt] = useState("");
   const [endedAt, setEndedAt] = useState("");
@@ -72,6 +74,7 @@ export const WorkLogFormModal = observer(function WorkLogFormModal(props: Props)
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSubmitting) return;
     setStartError(undefined);
     setEndError(undefined);
     if (!startedAtIso) {
@@ -104,12 +107,18 @@ export const WorkLogFormModal = observer(function WorkLogFormModal(props: Props)
   return (
     <Dialog
       open={isOpen}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(open, eventDetails) => {
+        if (open) return;
+        // Clicking outside saves the worklog; only the Cancel button discards it.
+        if (eventDetails.reason === "outside-press") {
+          formRef.current?.requestSubmit();
+          return;
+        }
+        // Escape and other dismissals are ignored so Cancel is the only way out.
       }}
     >
       <DialogContent size="md">
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form ref={formRef} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <DialogMain>
             <DialogHeader>
               <DialogHeading>
