@@ -71,7 +71,7 @@ export interface IInstanceAdmin {
   created_by: string;
   id: string;
   instance: string;
-  role: string;
+  role: number;
   updated_at: string;
   updated_by: string;
   user: string;

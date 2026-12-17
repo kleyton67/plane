@@ -15,6 +15,7 @@ import { MenuOutline, SettingsOutline } from "@makeplane/propel/icons";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { Breadcrumbs } from "@plane/blocks/breadcrumb";
+import { useTranslation } from "@plane/i18n";
 // hooks
 import { useTheme } from "@/hooks/store";
 // local imports
@@ -89,11 +90,18 @@ function HeaderCrumb(props: THeaderCrumbProps) {
 
 export const AdminHeader = observer(function AdminHeader() {
   const pathName = usePathname();
+  // i18n
+  const { t } = useTranslation();
   // collapsed crumbs render as plain anchors, so their links need the app's base path
   const baseHref = useHref("/");
   const resolveCrumbHref = (path: string) => `${baseHref.replace(/\/+$/, "")}/${path.replace(/^\/+|\/+$/g, "")}/`;
 
-  const breadcrumbItems = generateBreadcrumbItems(pathName || "").filter((item) => item.title);
+  const breadcrumbItems = generateBreadcrumbItems(pathName || "")
+    .map((item) => {
+      if (item.href === "/admins") item.title = t("common.admins");
+      return item;
+    })
+    .filter((item) => item.title);
 
   return (
     <header className="relative z-10 flex h-header w-full shrink-0 items-center gap-2 border-b border-subtle bg-surface-1 px-4">

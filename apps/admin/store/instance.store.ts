@@ -37,6 +37,8 @@ export interface IInstanceStore {
   fetchInstanceInfo: () => Promise<IInstanceInfo | undefined>;
   updateInstanceInfo: (data: Partial<IInstance>) => Promise<IInstance | undefined>;
   fetchInstanceAdmins: () => Promise<IInstanceAdmin[] | undefined>;
+  addInstanceAdmin: (email: string) => Promise<IInstanceAdmin>;
+  removeInstanceAdmin: (adminId: string) => Promise<void>;
   fetchInstanceConfigurations: () => Promise<IInstanceConfiguration[] | undefined>;
   updateInstanceConfigurations: (data: Partial<IFormattedInstanceConfiguration>) => Promise<IInstanceConfiguration[]>;
   disableEmail: () => Promise<void>;
@@ -68,6 +70,8 @@ export class InstanceStore implements IInstanceStore {
       hydrate: action,
       fetchInstanceInfo: action,
       fetchInstanceAdmins: action,
+      addInstanceAdmin: action,
+      removeInstanceAdmin: action,
       updateInstanceInfo: action,
       fetchInstanceConfigurations: action,
       updateInstanceConfigurations: action,
@@ -161,6 +165,27 @@ export class InstanceStore implements IInstanceStore {
   };
 
   /**
+   * @description grants an existing user instance admin access
+   */
+  addInstanceAdmin = async (email: string) => {
+    const instanceAdmin = await this.instanceService.addAdmin(email);
+    runInAction(() => {
+      this.instanceAdmins = [...(this.instanceAdmins ?? []), instanceAdmin];
+    });
+    return instanceAdmin;
+  };
+
+  /**
+   * @description removes an instance admin membership
+   */
+  removeInstanceAdmin = async (adminId: string) => {
+    await this.instanceService.removeAdmin(adminId);
+    runInAction(() => {
+      this.instanceAdmins = (this.instanceAdmins ?? []).filter((admin) => admin.id !== adminId);
+    });
+  };
+
+  /**
    * @description fetching instance configurations
    * @return {IInstanceAdmin[]} instanceConfigurations
    */
@@ -184,8 +209,8 @@ export class InstanceStore implements IInstanceStore {
       const response = await this.instanceService.updateConfigurations(data);
       runInAction(() => {
         this.instanceConfigurations = this.instanceConfigurations?.map((config) => {
-          const item = response.find((item) => item.key === config.key);
-          if (item) return item;
+          const matchedConfig = response.find((item) => item.key === config.key);
+          if (matchedConfig) return matchedConfig;
           return config;
         });
       });

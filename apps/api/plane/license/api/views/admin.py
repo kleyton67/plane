@@ -47,13 +47,17 @@ class InstanceAdminEndpoint(BaseAPIView):
     permission_classes = [InstanceAdminPermission]
 
     @invalidate_cache(path="/api/instances/", user=False)
+    @invalidate_cache(path="/api/instances/admins/", user=False)
     # Create an instance admin
     def post(self, request):
-        email = request.data.get("email", False)
-        role = request.data.get("role", 20)
-
-        if not email:
+        email = request.data.get("email")
+        if not isinstance(email, str) or not email.strip():
             return Response({"error": "Email is required"}, status=status.HTTP_400_BAD_REQUEST)
+        email = email.strip()
+        try:
+            validate_email(email)
+        except ValidationError:
+            return Response({"error": "Enter a valid email address"}, status=status.HTTP_400_BAD_REQUEST)
 
         instance = Instance.objects.first()
         if instance is None:
@@ -62,9 +66,21 @@ class InstanceAdminEndpoint(BaseAPIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Fetch the user
-        user = User.objects.get(email=email)
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
+            return Response(
+                {"error": "No Plane user found with this email address"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not user.is_active:
+            return Response({"error": "This user is inactive"}, status=status.HTTP_400_BAD_REQUEST)
+        if InstanceAdmin.objects.filter(instance=instance, user=user).exists():
+            return Response(
+                {"error": "This user is already an instance admin"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
+        role = 20
         instance_admin = InstanceAdmin.objects.create(instance=instance, user=user, role=role)
         serializer = InstanceAdminSerializer(instance_admin)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -82,9 +98,28 @@ class InstanceAdminEndpoint(BaseAPIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @invalidate_cache(path="/api/instances/", user=False)
+    @invalidate_cache(path="/api/instances/admins/", user=False)
     def delete(self, request, pk):
         instance = Instance.objects.first()
-        InstanceAdmin.objects.filter(instance=instance, pk=pk).delete()
+        if instance is None:
+            return Response(
+                {"error": "Instance is not registered yet"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        instance_admin = InstanceAdmin.objects.filter(instance=instance, pk=pk).select_related("user").first()
+        if instance_admin is None:
+            return Response({"error": "Instance admin not found"}, status=status.HTTP_404_NOT_FOUND)
+        if instance_admin.user_id == request.user.id:
+            return Response(
+                {"error": "You cannot remove your own instance admin access"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if InstanceAdmin.objects.filter(instance=instance).count() <= 1:
+            return Response(
+                {"error": "At least one instance admin is required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        instance_admin.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

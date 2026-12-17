@@ -73,6 +73,31 @@ export class InstanceService extends APIService {
   }
 
   /**
+   * Grants an existing Plane user instance admin access.
+   * @param {string} email Email address of an existing user
+   * @returns {Promise<IInstanceAdmin>} The created instance admin membership
+   */
+  async addAdmin(email: string): Promise<IInstanceAdmin> {
+    return this.post("/api/instances/admins/", { email })
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  /**
+   * Revokes an instance admin membership.
+   * @param {string} adminId InstanceAdmin row id
+   */
+  async removeAdmin(adminId: string): Promise<void> {
+    return this.delete(`/api/instances/admins/${adminId}/`)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  /**
    * Updates the instance information
    * @param {Partial<IInstance>} data Data to update the instance with
    * @returns {Promise<IInstance>} Promise resolving to the updated instance information
