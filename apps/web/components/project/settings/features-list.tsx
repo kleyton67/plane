@@ -83,8 +83,6 @@ const PROJECT_FEATURES_LIST = {
   time_tracking: {
     key: "time_tracking",
     property: "is_time_tracking_enabled",
-    title: "Time Tracking",
-    description: "Log time spent on work items and projects.",
     icon: <TimeTrackingOutline className="h-5 w-5 flex-shrink-0 text-tertiary" />,
     isPro: false,
     isEnabled: true,

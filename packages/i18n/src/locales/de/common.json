@@ -585,6 +585,8 @@
     "options": "Optionen",
     "duration": "Dauer",
     "start_time": "Startzeit",
+    "active_time_tracking_warning": "Auf {work_item} läuft bereits eine Zeiterfassung. Beenden Sie sie, bevor Sie eine weitere starten.",
+    "open_work_item": "Arbeitselement öffnen",
     "end_time": "Endzeit",
     "today": "Heute",
     "week": "Woche",

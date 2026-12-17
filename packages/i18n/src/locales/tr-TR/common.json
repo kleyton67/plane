@@ -585,6 +585,8 @@
     "options": "Seçenekler",
     "duration": "Süre",
     "start_time": "Başlangıç saati",
+    "active_time_tracking_warning": "{work_item} üzerinde zaten etkin bir zaman takibi var. Yeni bir tane başlatmadan önce onu durdurun.",
+    "open_work_item": "Çalışma öğesini aç",
     "end_time": "Bitiş saati",
     "today": "Bugün",
     "week": "Hafta",

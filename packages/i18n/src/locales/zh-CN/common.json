@@ -585,6 +585,8 @@
     "options": "选项",
     "duration": "持续时间",
     "start_time": "开始时间",
+    "active_time_tracking_warning": "{work_item} 上已有一个进行中的时间跟踪。请先停止它，再开始另一个。",
+    "open_work_item": "打开工作项",
     "end_time": "结束时间",
     "today": "今天",
     "week": "周",

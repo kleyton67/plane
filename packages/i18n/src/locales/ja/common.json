@@ -585,6 +585,8 @@
     "options": "オプション",
     "duration": "期間",
     "start_time": "開始時刻",
+    "active_time_tracking_warning": "{work_item} でアクティブな時間追跡がすでにあります。別の追跡を開始する前に停止してください。",
+    "open_work_item": "作業項目を開く",
     "end_time": "終了時刻",
     "today": "今日",
     "week": "週",

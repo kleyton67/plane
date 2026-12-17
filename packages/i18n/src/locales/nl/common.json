@@ -585,6 +585,8 @@
     "options": "Opties",
     "duration": "Duur",
     "start_time": "Starttijd",
+    "active_time_tracking_warning": "Er is al een actieve tijdsregistratie op {work_item}. Stop deze voordat u een andere start.",
+    "open_work_item": "Werkitem openen",
     "end_time": "Eindtijd",
     "today": "Vandaag",
     "week": "Week",

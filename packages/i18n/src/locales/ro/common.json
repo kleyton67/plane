@@ -585,6 +585,8 @@
     "options": "Opțiuni",
     "duration": "Durată",
     "start_time": "Ora de început",
+    "active_time_tracking_warning": "Pe {work_item} există deja o urmărire a timpului activă. Opriți-o înainte de a începe alta.",
+    "open_work_item": "Deschide elementul de lucru",
     "end_time": "Ora de sfârșit",
     "today": "Astăzi",
     "week": "Săptămână",

@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { observer } from "mobx-react";
+import { useRouter } from "next/navigation";
 // plane imports
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
@@ -19,6 +20,14 @@ import { formatDuration } from "@plane/utils";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 // local imports
+import {
+  clearActiveWorklogTimer,
+  getActiveWorklogTimer,
+  getWorklogIssueLink,
+  isSameWorklogTimer,
+  saveActiveWorklogTimer,
+  type TActiveWorklogTimer,
+} from "./helpers";
 import { WorkLogFormModal } from "./worklog-form-modal";
 import { WorkLogItem } from "./worklog-item";
 
@@ -33,9 +42,12 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   const { workspaceSlug, projectId, issueId, disabled = false } = props;
   // i18n
   const { t } = useTranslation();
+  // router
+  const router = useRouter();
   // hooks
   const { getProjectById } = useProject();
   const {
+    issue: { getIssueById },
     worklog: { fetchWorkLogs, getWorkLogsByIssueId, getWorkLogById, createWorkLog, updateWorkLog },
   } = useIssueDetail();
   // states
@@ -47,10 +59,20 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   const [timerStartedAt, setTimerStartedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   // derived values
-  const isTimeTrackingEnabled = !!getProjectById(projectId)?.is_time_tracking_enabled;
+  const projectDetails = getProjectById(projectId);
+  const issueDetails = getIssueById(issueId);
+  const isTimeTrackingEnabled = !!projectDetails?.is_time_tracking_enabled;
   const worklogIds = getWorkLogsByIssueId(issueId) ?? [];
   const totalMinutes = worklogIds.reduce((total, id) => total + (getWorkLogById(id)?.duration ?? 0), 0);
-  const timerStorageKey = `plane-worklog-timer-${workspaceSlug}-${projectId}-${issueId}`;
+
+  const getActiveWorkItemLabel = (timer: TActiveWorklogTimer) => {
+    const activeIssue = getIssueById(timer.issueId);
+    const projectIdentifier = timer.projectIdentifier ?? getProjectById(timer.projectId)?.identifier;
+    const sequenceId = timer.sequenceId ?? activeIssue?.sequence_id;
+    const issueName = activeIssue?.name ?? timer.issueName;
+    const code = projectIdentifier && sequenceId != null ? `${projectIdentifier}-${sequenceId}` : undefined;
+    return [code, issueName].filter(Boolean).join(" · ") || timer.issueId;
+  };
 
   useEffect(() => {
     if (!isTimeTrackingEnabled) return;
@@ -60,11 +82,11 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   // Restore a timer that was running before a reload. It lives in the browser only;
   // the server receives the resulting start/end interval when the member stops it.
   useEffect(() => {
-    const stored = window.localStorage.getItem(timerStorageKey);
-    if (!stored) return;
-    const startedAt = Number(stored);
-    if (Number.isFinite(startedAt)) setTimerStartedAt(startedAt);
-  }, [timerStorageKey]);
+    const activeTimer = getActiveWorklogTimer();
+    if (activeTimer && isSameWorklogTimer(activeTimer, workspaceSlug, projectId, issueId)) {
+      setTimerStartedAt(activeTimer.startedAt);
+    }
+  }, [workspaceSlug, projectId, issueId]);
 
   useEffect(() => {
     if (!timerStartedAt) {
@@ -98,8 +120,38 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   };
 
   const handleStartTimer = () => {
+    const activeTimer = getActiveWorklogTimer();
+    if (activeTimer) {
+      if (isSameWorklogTimer(activeTimer, workspaceSlug, projectId, issueId)) {
+        setTimerStartedAt(activeTimer.startedAt);
+        return;
+      }
+      setToast({
+        type: "warning",
+        title: t("common.warning"),
+        message: t("common.active_time_tracking_warning", {
+          work_item: getActiveWorkItemLabel(activeTimer),
+        }),
+        actionItems: [
+          {
+            label: t("common.open_work_item"),
+            onClick: () => router.push(getWorklogIssueLink(activeTimer)),
+          },
+        ],
+      });
+      return;
+    }
+
     const startedAt = Date.now();
-    window.localStorage.setItem(timerStorageKey, String(startedAt));
+    saveActiveWorklogTimer({
+      workspaceSlug,
+      projectId,
+      issueId,
+      startedAt,
+      projectIdentifier: projectDetails?.identifier,
+      sequenceId: issueDetails?.sequence_id,
+      issueName: issueDetails?.name,
+    });
     setTimerStartedAt(startedAt);
   };
 
@@ -109,7 +161,7 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   const handleStopTimer = () => {
     if (!timerStartedAt) return;
     const endedAt = Math.max(Date.now(), timerStartedAt + 1000);
-    window.localStorage.removeItem(timerStorageKey);
+    clearActiveWorklogTimer();
     setTimerStartedAt(null);
     setEditingWorkLogId(null);
     setInitialStartedAt(new Date(timerStartedAt).toISOString());

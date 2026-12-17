@@ -585,6 +585,8 @@
     "options": "Options",
     "duration": "Duration",
     "start_time": "Start time",
+    "active_time_tracking_warning": "There is already an active time tracking on {work_item}. Stop it before starting another one.",
+    "open_work_item": "Open work item",
     "end_time": "End time",
     "today": "Today",
     "week": "Week",

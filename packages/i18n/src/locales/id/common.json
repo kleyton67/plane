@@ -585,6 +585,8 @@
     "options": "Opsi",
     "duration": "Durasi",
     "start_time": "Waktu mulai",
+    "active_time_tracking_warning": "Sudah ada pelacakan waktu aktif di {work_item}. Hentikan sebelum memulai yang lain.",
+    "open_work_item": "Buka item kerja",
     "end_time": "Waktu selesai",
     "today": "Hari ini",
     "week": "Minggu",

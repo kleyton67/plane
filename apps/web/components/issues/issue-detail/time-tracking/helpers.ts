@@ -45,3 +45,96 @@ export const formatWorklogRange = (startedAt: string | Date, endedAt: string | D
   }
   return `${format(start, "MMM d, HH:mm")} – ${format(end, "MMM d, HH:mm")}`;
 };
+
+export const ACTIVE_WORKLOG_TIMER_KEY = "plane-worklog-active-timer";
+const LEGACY_WORKLOG_TIMER_PREFIX = "plane-worklog-timer-";
+const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const LEGACY_TIMER_KEY_REGEX = new RegExp(
+  `^${LEGACY_WORKLOG_TIMER_PREFIX}(.*)-(${UUID_PATTERN})-(${UUID_PATTERN})$`,
+  "i"
+);
+
+export type TActiveWorklogTimer = {
+  workspaceSlug: string;
+  projectId: string;
+  issueId: string;
+  startedAt: number;
+  projectIdentifier?: string;
+  sequenceId?: number | null;
+  issueName?: string;
+};
+
+const clearLegacyWorklogTimers = () => {
+  const keys: string[] = [];
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (key?.startsWith(LEGACY_WORKLOG_TIMER_PREFIX)) keys.push(key);
+  }
+  keys.forEach((key) => window.localStorage.removeItem(key));
+};
+
+/**
+ * Read the single active timer from localStorage. Also understands the legacy
+ * per-issue keys (`plane-worklog-timer-<slug>-<projectId>-<issueId>` storing a
+ * bare timestamp) so a timer started before this format change is not lost.
+ */
+export const getActiveWorklogTimer = (): TActiveWorklogTimer | null => {
+  if (typeof window === "undefined") return null;
+  const stored = window.localStorage.getItem(ACTIVE_WORKLOG_TIMER_KEY);
+  if (stored) {
+    try {
+      const parsed = JSON.parse(stored) as Partial<TActiveWorklogTimer>;
+      if (
+        parsed &&
+        typeof parsed.workspaceSlug === "string" &&
+        typeof parsed.projectId === "string" &&
+        typeof parsed.issueId === "string" &&
+        typeof parsed.startedAt === "number" &&
+        Number.isFinite(parsed.startedAt)
+      ) {
+        return parsed as TActiveWorklogTimer;
+      }
+    } catch {
+      // fall through to legacy keys
+    }
+  }
+
+  let legacyTimer: TActiveWorklogTimer | null = null;
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (!key?.startsWith(LEGACY_WORKLOG_TIMER_PREFIX)) continue;
+    const match = key.match(LEGACY_TIMER_KEY_REGEX);
+    const startedAt = Number(window.localStorage.getItem(key));
+    if (!match || !Number.isFinite(startedAt) || startedAt <= 0) continue;
+    const candidate: TActiveWorklogTimer = {
+      workspaceSlug: match[1],
+      projectId: match[2],
+      issueId: match[3],
+      startedAt,
+    };
+    if (!legacyTimer || candidate.startedAt > legacyTimer.startedAt) legacyTimer = candidate;
+  }
+  return legacyTimer;
+};
+
+export const saveActiveWorklogTimer = (timer: TActiveWorklogTimer) => {
+  if (typeof window === "undefined") return;
+  clearLegacyWorklogTimers();
+  window.localStorage.setItem(ACTIVE_WORKLOG_TIMER_KEY, JSON.stringify(timer));
+};
+
+export const clearActiveWorklogTimer = () => {
+  if (typeof window === "undefined") return;
+  clearLegacyWorklogTimers();
+  window.localStorage.removeItem(ACTIVE_WORKLOG_TIMER_KEY);
+};
+
+export const isSameWorklogTimer = (
+  timer: TActiveWorklogTimer,
+  workspaceSlug: string,
+  projectId: string,
+  issueId: string
+) => timer.workspaceSlug === workspaceSlug && timer.projectId === projectId && timer.issueId === issueId;
+
+export const getWorklogIssueLink = (timer: TActiveWorklogTimer) =>
+  `/${timer.workspaceSlug}/projects/${timer.projectId}/issues/${timer.issueId}`;

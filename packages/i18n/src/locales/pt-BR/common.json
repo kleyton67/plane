@@ -585,6 +585,8 @@
     "options": "Opções",
     "duration": "Duração",
     "start_time": "Hora de início",
+    "active_time_tracking_warning": "Já existe um rastreamento de tempo ativo em {work_item}. Pare-o antes de iniciar outro.",
+    "open_work_item": "Abrir item de trabalho",
     "end_time": "Hora de término",
     "today": "Hoje",
     "week": "Semana",

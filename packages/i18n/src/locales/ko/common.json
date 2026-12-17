@@ -585,6 +585,8 @@
     "options": "옵션",
     "duration": "기간",
     "start_time": "시작 시간",
+    "active_time_tracking_warning": "{work_item}에 이미 활성 시간 추적이 있습니다. 다른 추적을 시작하기 전에 중지하세요.",
+    "open_work_item": "작업 항목 열기",
     "end_time": "종료 시간",
     "today": "오늘",
     "week": "주",

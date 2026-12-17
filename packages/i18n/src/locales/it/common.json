@@ -585,6 +585,8 @@
     "options": "Opzioni",
     "duration": "Durata",
     "start_time": "Ora di inizio",
+    "active_time_tracking_warning": "È già attivo un monitoraggio del tempo su {work_item}. Interrompilo prima di avviarne un altro.",
+    "open_work_item": "Apri elemento di lavoro",
     "end_time": "Ora di fine",
     "today": "Oggi",
     "week": "Settimana",

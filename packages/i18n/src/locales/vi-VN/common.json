@@ -585,6 +585,8 @@
     "options": "Tùy chọn",
     "duration": "Thời lượng",
     "start_time": "Thời gian bắt đầu",
+    "active_time_tracking_warning": "Đã có theo dõi thời gian đang hoạt động trên {work_item}. Hãy dừng nó trước khi bắt đầu một theo dõi khác.",
+    "open_work_item": "Mở mục công việc",
     "end_time": "Thời gian kết thúc",
     "today": "Hôm nay",
     "week": "Tuần",

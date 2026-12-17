@@ -585,6 +585,8 @@
     "options": "Možnosti",
     "duration": "Trvání",
     "start_time": "Čas zahájení",
+    "active_time_tracking_warning": "Na položce {work_item} je již aktivní sledování času. Před spuštěním dalšího jej zastavte.",
+    "open_work_item": "Otevřít pracovní položku",
     "end_time": "Čas ukončení",
     "today": "Dnes",
     "week": "Týden",
