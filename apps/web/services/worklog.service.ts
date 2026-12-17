@@ -14,8 +14,8 @@ export type TWorkLogTimesheetQuery = {
   logged_by?: string;
   /** Comma-separated project ids. */
   project?: string;
-  /** `date;after` / `date;before` pairs, comma separated. */
-  created_at?: string;
+  /** `date;after` / `date;before` pairs, comma separated, applied to the worklog start. */
+  started_at?: string;
   cursor?: string;
   per_page?: number;
 };
@@ -41,7 +41,7 @@ export class WorkLogService extends APIService {
       params: {
         logged_by: query.logged_by,
         project: query.project,
-        created_at: query.created_at,
+        started_at: query.started_at,
       },
     })
       .then((response) => response?.data)

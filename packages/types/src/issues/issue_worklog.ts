@@ -15,10 +15,21 @@ export type TIssueWorkLog = {
   logged_by: string;
   logged_by_detail?: IUserLite;
   description: string;
-  /** Duration in minutes. */
+  /** Start of the tracked interval (ISO datetime). */
+  started_at: string;
+  /** End of the tracked interval (ISO datetime). */
+  ended_at: string;
+  /** Duration in minutes, derived by the API from `started_at`/`ended_at`. */
   duration: number;
   created_at: string;
   updated_at: string;
+};
+
+/** Writable fields of a worklog: time is always stored as a start/end interval. */
+export type TIssueWorkLogPayload = {
+  started_at: string;
+  ended_at: string;
+  description?: string;
 };
 
 export type TIssueWorkLogMap = {

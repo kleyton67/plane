@@ -565,7 +565,8 @@
       },
       "required": "Acest câmp este obligatoriu",
       "entity_required": "{entity} este obligatoriu",
-      "restricted_entity": "{entity} este restricționat"
+      "restricted_entity": "{entity} este restricționat",
+      "invalid_time_range": "Ora de sfârșit trebuie să fie după ora de început, iar intervalul poate fi de cel mult 24 de ore."
     },
     "update_link": "Actualizează link-ul",
     "attach": "Atașează",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Comută aspectul previzualizării",
     "options": "Opțiuni",
     "duration": "Durată",
+    "start_time": "Ora de început",
+    "end_time": "Ora de sfârșit",
     "today": "Astăzi",
     "week": "Săptămână",
     "month": "Lună",

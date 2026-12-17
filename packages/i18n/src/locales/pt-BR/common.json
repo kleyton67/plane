@@ -565,7 +565,8 @@
       },
       "required": "Este campo é obrigatório",
       "entity_required": "{entity} é obrigatório",
-      "restricted_entity": "{entity} está restrito"
+      "restricted_entity": "{entity} está restrito",
+      "invalid_time_range": "O horário de término deve ser posterior ao de início e o intervalo pode ter no máximo 24 horas."
     },
     "update_link": "Atualizar link",
     "attach": "Anexar",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Alternar layout de visualização rápida",
     "options": "Opções",
     "duration": "Duração",
+    "start_time": "Hora de início",
+    "end_time": "Hora de término",
     "today": "Hoje",
     "week": "Semana",
     "month": "Mês",

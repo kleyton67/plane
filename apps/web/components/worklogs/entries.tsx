@@ -32,24 +32,25 @@ export const WorkLogEntriesTable = observer(function WorkLogEntriesTable(props: 
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr className="border-b border-subtle text-left text-caption-sm-medium text-tertiary">
-              <th className="w-1/6 px-4 py-2 font-medium">{t("common.members")}</th>
-              <th className="w-1/4 px-4 py-2 font-medium">{t("common.work_item")}</th>
-              <th className="w-1/6 px-4 py-2 font-medium">{t("common.project")}</th>
-              <th className="w-1/4 px-4 py-2 font-medium">{t("common.description")}</th>
+              <th className="w-[12%] px-4 py-2 font-medium">{t("common.members")}</th>
+              <th className="w-[19%] px-4 py-2 font-medium">{t("common.work_item")}</th>
+              <th className="w-[13%] px-4 py-2 font-medium">{t("common.project")}</th>
+              <th className="w-[17%] px-4 py-2 font-medium">{t("common.description")}</th>
+              <th className="w-[14%] px-4 py-2 font-medium">{t("common.start_time")}</th>
+              <th className="w-[14%] px-4 py-2 font-medium">{t("common.end_time")}</th>
               <th className="px-4 py-2 text-right font-medium">{t("common.duration")}</th>
-              <th className="px-4 py-2 text-right font-medium">{t("common.created_on")}</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-caption-sm-regular text-tertiary">
+                <td colSpan={7} className="px-4 py-6 text-center text-caption-sm-regular text-tertiary">
                   {t("common.loading")}
                 </td>
               </tr>
             ) : entries.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-caption-sm-regular text-tertiary">
+                <td colSpan={7} className="px-4 py-6 text-center text-caption-sm-regular text-tertiary">
                   {t("common.no_data_available")}
                 </td>
               </tr>
@@ -70,11 +71,14 @@ export const WorkLogEntriesTable = observer(function WorkLogEntriesTable(props: 
                   <td className="truncate px-4 py-2 text-body-xs-regular text-tertiary">
                     {entry.description || t("common.none")}
                   </td>
+                  <td className="truncate px-4 py-2 text-caption-sm-regular text-tertiary">
+                    {renderFormattedDate(entry.started_at, "MMM d, HH:mm")}
+                  </td>
+                  <td className="truncate px-4 py-2 text-caption-sm-regular text-tertiary">
+                    {renderFormattedDate(entry.ended_at, "MMM d, HH:mm")}
+                  </td>
                   <td className="px-4 py-2 text-right text-body-xs-medium text-primary">
                     {formatDuration(entry.duration * 60)}
-                  </td>
-                  <td className="px-4 py-2 text-right text-caption-sm-regular text-tertiary">
-                    {renderFormattedDate(entry.created_at)}
                   </td>
                 </tr>
               ))

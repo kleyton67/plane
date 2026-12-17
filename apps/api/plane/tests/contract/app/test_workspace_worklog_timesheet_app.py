@@ -5,7 +5,7 @@
 """Contract tests for the workspace timesheet endpoints.
 
 ``/worklogs/`` lists the worklogs of every project the caller belongs to and
-accepts ``logged_by``, ``project`` and ``created_at`` filters.
+accepts ``logged_by``, ``project`` and ``started_at`` filters.
 ``/worklogs/summary/`` aggregates the same, filtered dataset by member,
 project and day. Workspace guests are refused.
 """
@@ -36,19 +36,17 @@ def _make_issue(name, project, workspace, author):
 
 
 def _make_worklog(issue, project, user, duration, days_ago=0):
-    worklog = IssueWorkLog.objects.create(
+    ended_at = timezone.now() - timedelta(days=days_ago)
+    started_at = ended_at - timedelta(minutes=duration)
+    return IssueWorkLog.objects.create(
         issue=issue,
         project=project,
         workspace=project.workspace,
         logged_by=user,
-        duration=duration,
+        started_at=started_at,
+        ended_at=ended_at,
         description=f"{user.first_name} {duration}m",
     )
-    if days_ago:
-        # `created_at` is auto_now_add, so it is set straight through the queryset.
-        IssueWorkLog.objects.filter(pk=worklog.pk).update(created_at=timezone.now() - timedelta(days=days_ago))
-        worklog.refresh_from_db()
-    return worklog
 
 
 @pytest.fixture
@@ -150,6 +148,8 @@ class TestWorkspaceTimesheet:
 
         row = response.data["results"][0]
         assert row["duration"] == 45
+        assert row["started_at"]
+        assert row["ended_at"]
         assert str(row["logged_by_detail"]["id"]) == str(create_user.id)
         assert row["project_detail"]["identifier"] == "TSP"
         assert row["issue_detail"]["sequence_id"] == issue.sequence_id
@@ -183,7 +183,7 @@ class TestWorkspaceTimesheet:
         today = timezone.now().date()
         response = session_client.get(
             LIST_URL.format(slug=workspace.slug),
-            {"created_at": f"{(today - timedelta(days=7)).isoformat()};after"},
+            {"started_at": f"{(today - timedelta(days=7)).isoformat()};after"},
         )
 
         ids = [str(entry["id"]) for entry in response.data["results"]]

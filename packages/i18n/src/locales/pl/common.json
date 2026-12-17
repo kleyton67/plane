@@ -565,7 +565,8 @@
       },
       "required": "To pole jest wymagane",
       "entity_required": "{entity} jest wymagane",
-      "restricted_entity": "{entity} jest ograniczony"
+      "restricted_entity": "{entity} jest ograniczony",
+      "invalid_time_range": "Godzina zakończenia musi być późniejsza niż godzina rozpoczęcia, a przedział może wynosić maksymalnie 24 godziny."
     },
     "update_link": "Zaktualizuj link",
     "attach": "Dołącz",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Przełącz układ podglądu",
     "options": "Opcje",
     "duration": "Czas trwania",
+    "start_time": "Godzina rozpoczęcia",
+    "end_time": "Godzina zakończenia",
     "today": "Dziś",
     "week": "Tydzień",
     "month": "Miesiąc",

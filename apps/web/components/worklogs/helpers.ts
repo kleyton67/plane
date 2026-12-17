@@ -25,10 +25,10 @@ export const getPeriodStart = (period: TWorkLogPeriod): Date | null => {
 };
 
 /**
- * Build the `created_at` filter understood by the API's date filter:
+ * Build the `started_at` filter understood by the API's date filter:
  * comma-separated `<date>;after` / `<date>;before` pairs.
  */
-export const getCreatedAtFilter = (period: TWorkLogPeriod): string | undefined => {
+export const getStartedAtFilter = (period: TWorkLogPeriod): string | undefined => {
   const start = getPeriodStart(period);
   if (!start) return undefined;
   return `${format(start, "yyyy-MM-dd")};after`;

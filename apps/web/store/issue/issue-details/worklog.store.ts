@@ -7,7 +7,13 @@
 import { set } from "lodash-es";
 import { action, computed, makeObservable, observable, runInAction } from "mobx";
 // services
-import type { TIssueServiceType, TIssueWorkLog, TIssueWorkLogIdsMap, TIssueWorkLogMap } from "@plane/types";
+import type {
+  TIssueServiceType,
+  TIssueWorkLog,
+  TIssueWorkLogIdsMap,
+  TIssueWorkLogMap,
+  TIssueWorkLogPayload,
+} from "@plane/types";
 import { IssueService } from "@/services/issue";
 // types
 import type { IIssueDetail } from "./root.store";
@@ -19,14 +25,14 @@ export interface IIssueWorkLogStoreActions {
     workspaceSlug: string,
     projectId: string,
     issueId: string,
-    data: { duration: number; description?: string }
+    data: TIssueWorkLogPayload
   ) => Promise<TIssueWorkLog>;
   updateWorkLog: (
     workspaceSlug: string,
     projectId: string,
     issueId: string,
     worklogId: string,
-    data: { duration?: number; description?: string }
+    data: Partial<TIssueWorkLogPayload>
   ) => Promise<TIssueWorkLog>;
   removeWorkLog: (workspaceSlug: string, projectId: string, issueId: string, worklogId: string) => Promise<void>;
 }
@@ -103,12 +109,7 @@ export class IssueWorkLogStore implements IIssueWorkLogStore {
     return response;
   };
 
-  createWorkLog = async (
-    workspaceSlug: string,
-    projectId: string,
-    issueId: string,
-    data: { duration: number; description?: string }
-  ) => {
+  createWorkLog = async (workspaceSlug: string, projectId: string, issueId: string, data: TIssueWorkLogPayload) => {
     const response = await this.issueService.createIssueWorkLog(workspaceSlug, projectId, issueId, data);
     runInAction(() => {
       if (!this.worklogs[issueId]) this.worklogs[issueId] = [];
@@ -123,7 +124,7 @@ export class IssueWorkLogStore implements IIssueWorkLogStore {
     projectId: string,
     issueId: string,
     worklogId: string,
-    data: { duration?: number; description?: string }
+    data: Partial<TIssueWorkLogPayload>
   ) => {
     const initialData = { ...this.worklogMap[worklogId] };
     const patch = data as Partial<TIssueWorkLog>;

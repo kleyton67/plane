@@ -565,7 +565,8 @@
       },
       "required": "Questo campo è obbligatorio",
       "entity_required": "{entity} è obbligatorio",
-      "restricted_entity": "{entity} è limitato"
+      "restricted_entity": "{entity} è limitato",
+      "invalid_time_range": "L'ora di fine deve essere successiva all'ora di inizio e l'intervallo può essere al massimo di 24 ore."
     },
     "update_link": "Aggiorna link",
     "attach": "Allega",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Alterna layout della visualizzazione rapida",
     "options": "Opzioni",
     "duration": "Durata",
+    "start_time": "Ora di inizio",
+    "end_time": "Ora di fine",
     "today": "Oggi",
     "week": "Settimana",
     "month": "Mese",

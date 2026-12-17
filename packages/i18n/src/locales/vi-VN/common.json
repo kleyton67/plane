@@ -565,7 +565,8 @@
       },
       "required": "Trường này là bắt buộc",
       "entity_required": "{entity} là bắt buộc",
-      "restricted_entity": "{entity} bị hạn chế"
+      "restricted_entity": "{entity} bị hạn chế",
+      "invalid_time_range": "Thời gian kết thúc phải sau thời gian bắt đầu và khoảng thời gian tối đa là 24 giờ."
     },
     "update_link": "Cập nhật liên kết",
     "attach": "Đính kèm",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Chuyển đổi bố cục xem lướt",
     "options": "Tùy chọn",
     "duration": "Thời lượng",
+    "start_time": "Thời gian bắt đầu",
+    "end_time": "Thời gian kết thúc",
     "today": "Hôm nay",
     "week": "Tuần",
     "month": "Tháng",

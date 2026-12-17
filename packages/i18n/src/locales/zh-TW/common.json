@@ -565,7 +565,8 @@
       },
       "required": "此欄位為必填",
       "entity_required": "{entity} 為必填",
-      "restricted_entity": "{entity}已被限制"
+      "restricted_entity": "{entity}已被限制",
+      "invalid_time_range": "結束時間必須晚於開始時間，且時間間隔最長為 24 小時。"
     },
     "update_link": "更新連結",
     "attach": "附加",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "切換預覽檢視版面配置",
     "options": "選項",
     "duration": "時長",
+    "start_time": "開始時間",
+    "end_time": "結束時間",
     "today": "今天",
     "week": "週",
     "month": "月",

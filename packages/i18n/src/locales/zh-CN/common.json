@@ -565,7 +565,8 @@
       },
       "required": "此字段为必填项",
       "entity_required": "{entity}为必填项",
-      "restricted_entity": "{entity}已被限制"
+      "restricted_entity": "{entity}已被限制",
+      "invalid_time_range": "结束时间必须晚于开始时间，且时间间隔最长为 24 小时。"
     },
     "update_link": "更新链接",
     "attach": "附加",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "切换预览视图布局",
     "options": "选项",
     "duration": "持续时间",
+    "start_time": "开始时间",
+    "end_time": "结束时间",
     "today": "今天",
     "week": "周",
     "month": "月",

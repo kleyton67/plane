@@ -387,8 +387,9 @@ class IssueLink(ProjectBaseModel):
 class IssueWorkLog(ProjectBaseModel):
     """Time logged by a project member on a work item.
 
-    ``duration`` is stored in minutes so the API stays independent from how the
-    client renders the value (hours/minutes, timer, timesheet).
+    A worklog is always an interval: ``started_at`` and ``ended_at`` are the
+    source of truth, while ``duration`` (minutes) is derived on save so the
+    timesheet aggregates stay simple and independent from the client.
     """
 
     issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE, related_name="worklogs")
@@ -398,6 +399,8 @@ class IssueWorkLog(ProjectBaseModel):
         related_name="worklogs",
     )
     description = models.TextField(blank=True)
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField()
     duration = models.IntegerField(default=0, verbose_name="Duration in minutes")
 
     class Meta:
@@ -408,6 +411,16 @@ class IssueWorkLog(ProjectBaseModel):
         indexes = [
             models.Index(fields=["issue", "logged_by"], name="issue_worklog_issue_user_idx"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.started_at and self.ended_at:
+            seconds = (self.ended_at - self.started_at).total_seconds()
+            # Round up so a short tracked interval is never stored as zero.
+            self.duration = max(1, int(seconds // 60) + (1 if seconds % 60 else 0)) if seconds > 0 else 0
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "duration" not in update_fields:
+            kwargs["update_fields"] = list(update_fields) + ["duration"]
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.issue.name} {self.logged_by.email}"

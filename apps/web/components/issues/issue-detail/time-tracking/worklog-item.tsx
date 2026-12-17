@@ -13,11 +13,13 @@ import { DeleteOutline, EditOutline, MoreHorizontalOutline } from "@makeplane/pr
 import { setToast } from "@plane/blocks/toast";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
-import { calculateTimeAgo, formatDuration } from "@plane/utils";
+import { formatDuration } from "@plane/utils";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useMember } from "@/hooks/store/use-member";
 import { useUser, useUserPermissions } from "@/hooks/store/user";
+// local imports
+import { formatWorklogRange } from "./helpers";
 
 type Props = {
   workspaceSlug: string;
@@ -69,9 +71,11 @@ export const WorkLogItem = observer(function WorkLogItem(props: Props) {
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="truncate text-body-xs-medium text-primary">{worklog.description || t("common.none")}</p>
         <p className="truncate text-caption-sm-regular text-tertiary">
+          {formatWorklogRange(worklog.started_at, worklog.ended_at)}
+        </p>
+        <p className="truncate text-caption-sm-regular text-tertiary">
           {formatDuration(worklog.duration * 60)}
           {author?.display_name ? ` · ${author.display_name}` : ""}
-          {` · ${calculateTimeAgo(worklog.created_at)}`}
         </p>
       </div>
       {canModify && (

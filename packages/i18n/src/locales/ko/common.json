@@ -565,7 +565,8 @@
       },
       "required": "이 필드는 필수입니다",
       "entity_required": "{entity}가 필요합니다",
-      "restricted_entity": "{entity}은(는) 제한되어 있습니다"
+      "restricted_entity": "{entity}은(는) 제한되어 있습니다",
+      "invalid_time_range": "종료 시간은 시작 시간보다 늦어야 하며 간격은 최대 24시간입니다."
     },
     "update_link": "링크 업데이트",
     "attach": "첨부",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "피크 뷰 레이아웃 전환",
     "options": "옵션",
     "duration": "기간",
+    "start_time": "시작 시간",
+    "end_time": "종료 시간",
     "today": "오늘",
     "week": "주",
     "month": "월",

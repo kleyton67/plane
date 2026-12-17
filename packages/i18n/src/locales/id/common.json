@@ -565,7 +565,8 @@
       },
       "required": "Bidang ini diperlukan",
       "entity_required": "{entity} diperlukan",
-      "restricted_entity": "{entity} dibatasi"
+      "restricted_entity": "{entity} dibatasi",
+      "invalid_time_range": "Waktu selesai harus setelah waktu mulai dan intervalnya paling lama 24 jam."
     },
     "update_link": "Perbarui tautan",
     "attach": "Lampirkan",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Alihkan tata letak tampilan peek",
     "options": "Opsi",
     "duration": "Durasi",
+    "start_time": "Waktu mulai",
+    "end_time": "Waktu selesai",
     "today": "Hari ini",
     "week": "Minggu",
     "month": "Bulan",

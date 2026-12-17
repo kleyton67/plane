@@ -18,6 +18,7 @@ import type {
   TIssuesResponse,
   TIssueSubIssues,
   TIssueWorkLog,
+  TIssueWorkLogPayload,
 } from "@plane/types";
 // services
 import { APIService } from "@/services/api.service";
@@ -349,7 +350,7 @@ export class IssueService extends APIService {
     workspaceSlug: string,
     projectId: string,
     issueId: string,
-    data: { duration: number; description?: string }
+    data: TIssueWorkLogPayload
   ): Promise<TIssueWorkLog> {
     return this.post(
       `/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/${issueId}/worklogs/`,
@@ -366,7 +367,7 @@ export class IssueService extends APIService {
     projectId: string,
     issueId: string,
     worklogId: string,
-    data: { duration?: number; description?: string }
+    data: Partial<TIssueWorkLogPayload>
   ): Promise<TIssueWorkLog> {
     return this.patch(
       `/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/${issueId}/worklogs/${worklogId}/`,

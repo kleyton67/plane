@@ -565,7 +565,8 @@
       },
       "required": "This field is required",
       "entity_required": "{entity} is required",
-      "restricted_entity": "{entity} is restricted"
+      "restricted_entity": "{entity} is restricted",
+      "invalid_time_range": "End time must be after start time and the interval can be at most 24 hours."
     },
     "update_link": "Update link",
     "attach": "Attach",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Toggle peek view layout",
     "options": "Options",
     "duration": "Duration",
+    "start_time": "Start time",
+    "end_time": "End time",
     "today": "Today",
     "week": "Week",
     "month": "Month",

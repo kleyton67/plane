@@ -565,7 +565,8 @@
       },
       "required": "Toto pole je povinné",
       "entity_required": "{entity} je povinná",
-      "restricted_entity": "{entity} je omezen"
+      "restricted_entity": "{entity} je omezen",
+      "invalid_time_range": "Čas ukončení musí být pozdější než čas zahájení a interval může být nejvýše 24 hodin."
     },
     "update_link": "Aktualizovat odkaz",
     "attach": "Připojit",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Přepnout rozložení náhledu",
     "options": "Možnosti",
     "duration": "Trvání",
+    "start_time": "Čas zahájení",
+    "end_time": "Čas ukončení",
     "today": "Dnes",
     "week": "Týden",
     "month": "Měsíc",

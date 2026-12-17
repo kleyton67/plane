@@ -14,6 +14,7 @@ import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { TimeTrackingOutline } from "@makeplane/propel/icons";
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
+import type { TIssueWorkLogPayload } from "@plane/types";
 import { formatDuration } from "@plane/utils";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
@@ -41,10 +42,12 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   // states
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingWorkLogId, setEditingWorkLogId] = useState<string | null>(null);
-  const [initialDuration, setInitialDuration] = useState(0);
+  const [initialStartedAt, setInitialStartedAt] = useState<string | undefined>(undefined);
+  const [initialEndedAt, setInitialEndedAt] = useState<string | undefined>(undefined);
   const [initialDescription, setInitialDescription] = useState("");
   const [timerStartedAt, setTimerStartedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isSavingTimer, setIsSavingTimer] = useState(false);
   // derived values
   const isTimeTrackingEnabled = !!getProjectById(projectId)?.is_time_tracking_enabled;
   const worklogIds = getWorkLogsByIssueId(issueId) ?? [];
@@ -57,7 +60,7 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   }, [fetchWorkLogs, isTimeTrackingEnabled, issueId, projectId, workspaceSlug]);
 
   // Restore a timer that was running before a reload. It lives in the browser only;
-  // the server receives the resulting entry when the member stops it.
+  // the server receives the resulting start/end interval when the member stops it.
   useEffect(() => {
     const stored = window.localStorage.getItem(timerStorageKey);
     if (!stored) return;
@@ -77,8 +80,11 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
   }, [timerStartedAt]);
 
   const openCreateModal = () => {
+    const endedAt = new Date();
+    const startedAt = new Date(endedAt.getTime() - 60 * 60 * 1000);
     setEditingWorkLogId(null);
-    setInitialDuration(0);
+    setInitialStartedAt(startedAt.toISOString());
+    setInitialEndedAt(endedAt.toISOString());
     setInitialDescription("");
     setIsModalOpen(true);
   };
@@ -87,7 +93,8 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
     const worklog = getWorkLogById(worklogId);
     if (!worklog) return;
     setEditingWorkLogId(worklogId);
-    setInitialDuration(worklog.duration);
+    setInitialStartedAt(worklog.started_at);
+    setInitialEndedAt(worklog.ended_at);
     setInitialDescription(worklog.description);
     setIsModalOpen(true);
   };
@@ -98,18 +105,37 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
     setTimerStartedAt(startedAt);
   };
 
-  const handleStopTimer = () => {
-    if (!timerStartedAt) return;
-    const minutes = Math.max(1, Math.round((Date.now() - timerStartedAt) / 60000));
-    window.localStorage.removeItem(timerStorageKey);
-    setTimerStartedAt(null);
-    setEditingWorkLogId(null);
-    setInitialDuration(minutes);
-    setInitialDescription("");
-    setIsModalOpen(true);
+  // Starting/stopping only records the interval: the entry is saved immediately with
+  // its real start and end timestamps. Editing later opens the modal prefilled.
+  const handleStopTimer = async () => {
+    if (!timerStartedAt || isSavingTimer) return;
+    const endedAt = Math.max(Date.now(), timerStartedAt + 1000);
+    setIsSavingTimer(true);
+    try {
+      await createWorkLog(workspaceSlug, projectId, issueId, {
+        started_at: new Date(timerStartedAt).toISOString(),
+        ended_at: new Date(endedAt).toISOString(),
+        description: "",
+      });
+      window.localStorage.removeItem(timerStorageKey);
+      setTimerStartedAt(null);
+      setToast({
+        type: "success",
+        title: t("common.success"),
+        message: t("entity.add.success", { entity: t("common.worklogs") }),
+      });
+    } catch {
+      setToast({
+        type: "error",
+        title: t("common.error"),
+        message: t("common.errors.default.message"),
+      });
+    } finally {
+      setIsSavingTimer(false);
+    }
   };
 
-  const handleSubmit = async (data: { duration: number; description: string }) => {
+  const handleSubmit = async (data: TIssueWorkLogPayload & { description: string }) => {
     try {
       if (editingWorkLogId) await updateWorkLog(workspaceSlug, projectId, issueId, editingWorkLogId, data);
       else await createWorkLog(workspaceSlug, projectId, issueId, data);
@@ -150,7 +176,11 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
               size="sm"
               aria-label={t("time_tracking")}
               icon={<Icon icon={TimeTrackingOutline} />}
-              onClick={timerStartedAt ? handleStopTimer : handleStartTimer}
+              disabled={isSavingTimer}
+              onClick={() => {
+                if (timerStartedAt) void handleStopTimer();
+                else handleStartTimer();
+              }}
             />
           </Tooltip>
           {timerStartedAt && (
@@ -192,7 +222,8 @@ export const IssueWorkLogs = observer(function IssueWorkLogs(props: Props) {
           setEditingWorkLogId(null);
         }}
         onSubmit={handleSubmit}
-        initialDuration={initialDuration}
+        initialStartedAt={initialStartedAt}
+        initialEndedAt={initialEndedAt}
         initialDescription={initialDescription}
         isEditing={!!editingWorkLogId}
       />

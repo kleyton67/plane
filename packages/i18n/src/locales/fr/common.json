@@ -565,7 +565,8 @@
       },
       "required": "Ce champ est obligatoire",
       "entity_required": "{entity} est requis",
-      "restricted_entity": "{entity} est restreint"
+      "restricted_entity": "{entity} est restreint",
+      "invalid_time_range": "L'heure de fin doit être postérieure à l'heure de début et l'intervalle ne peut pas dépasser 24 heures."
     },
     "update_link": "Mettre à jour le lien",
     "attach": "Joindre",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Basculer la disposition de l’aperçu",
     "options": "Options",
     "duration": "Durée",
+    "start_time": "Heure de début",
+    "end_time": "Heure de fin",
     "today": "Aujourd’hui",
     "week": "Semaine",
     "month": "Mois",

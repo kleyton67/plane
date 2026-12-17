@@ -16,7 +16,7 @@ import { WorkLogService } from "@/services/worklog.service";
 // local imports
 import { WorkLogEntriesTable } from "./entries";
 import { WorkLogFilters } from "./filters";
-import { getCreatedAtFilter } from "./helpers";
+import { getStartedAtFilter } from "./helpers";
 import { WorkLogSummarySection } from "./summary";
 
 const workLogService = new WorkLogService();
@@ -40,11 +40,11 @@ export const WorkLogRoot = observer(function WorkLogRoot(props: Props) {
     () => ({
       logged_by: selectedMembers.length > 0 ? selectedMembers.join(",") : undefined,
       project: selectedProjects.length > 0 ? selectedProjects.join(",") : undefined,
-      created_at: getCreatedAtFilter(period),
+      started_at: getStartedAtFilter(period),
     }),
     [selectedMembers, selectedProjects, period]
   );
-  const filterKey = `${filters.logged_by ?? ""}_${filters.project ?? ""}_${filters.created_at ?? ""}`;
+  const filterKey = `${filters.logged_by ?? ""}_${filters.project ?? ""}_${filters.started_at ?? ""}`;
 
   // Back to the first page whenever the slice changes, so the cursor always
   // belongs to the filters that produced it.

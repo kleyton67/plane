@@ -616,6 +616,7 @@ class IssueLinkSerializer(BaseSerializer):
 
 class IssueWorkLogSerializer(BaseSerializer):
     logged_by_detail = UserLiteSerializer(read_only=True, source="logged_by")
+    duration = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = IssueWorkLog
@@ -627,6 +628,8 @@ class IssueWorkLogSerializer(BaseSerializer):
             "logged_by",
             "logged_by_detail",
             "description",
+            "started_at",
+            "ended_at",
             "duration",
             "created_at",
             "updated_at",
@@ -638,17 +641,24 @@ class IssueWorkLogSerializer(BaseSerializer):
             "project",
             "workspace",
             "logged_by",
+            "duration",
             "created_by",
             "updated_by",
             "created_at",
             "updated_at",
         ]
 
-    def validate_duration(self, value):
-        # One entry is capped at 24 hours; longer periods belong in several logs.
-        if value < 1 or value > 1440:
-            raise serializers.ValidationError("Duration must be between 1 and 1440 minutes.")
-        return value
+    def validate(self, attrs):
+        started_at = attrs.get("started_at") or getattr(self.instance, "started_at", None)
+        ended_at = attrs.get("ended_at") or getattr(self.instance, "ended_at", None)
+        if started_at and ended_at:
+            seconds = (ended_at - started_at).total_seconds()
+            if seconds <= 0:
+                raise serializers.ValidationError({"ended_at": "End time must be after start time."})
+            # One entry is capped at 24 hours; longer periods belong in several logs.
+            if seconds > 86400:
+                raise serializers.ValidationError({"ended_at": "A worklog cannot be longer than 24 hours."})
+        return attrs
 
 
 class WorkLogTimesheetIssueSerializer(BaseSerializer):
@@ -679,6 +689,8 @@ class IssueWorkLogTimesheetSerializer(BaseSerializer):
             "logged_by",
             "logged_by_detail",
             "description",
+            "started_at",
+            "ended_at",
             "duration",
             "created_at",
             "updated_at",

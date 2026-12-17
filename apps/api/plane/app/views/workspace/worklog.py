@@ -18,12 +18,12 @@ from plane.app.serializers import (
     UserLiteSerializer,
 )
 from plane.db.models import IssueWorkLog, Project, User, WorkspaceMember
-from plane.utils.issue_filters import issue_filters
+from plane.utils.issue_filters import date_filter, issue_filters
 
 
 # Only the parameters a timesheet can be sliced by. `issue_filters` also maps
 # work-item fields (state, labels, cycle...) that do not exist on a worklog.
-TIMESHEET_FILTERS = ("logged_by", "project", "created_at")
+TIMESHEET_FILTERS = ("logged_by", "project", "started_at")
 
 
 class WorkspaceWorkLogViewSet(BaseViewSet):
@@ -68,13 +68,23 @@ class WorkspaceWorkLogViewSet(BaseViewSet):
 
     def _filtered_queryset(self, request):
         # Keep only the supported params so an unsupported one cannot reach the ORM.
-        params = {key: request.query_params[key] for key in TIMESHEET_FILTERS if key in request.query_params}
-        return self.get_queryset().filter(**issue_filters(params, "GET"))
+        params = {
+            key: request.query_params[key]
+            for key in ("logged_by", "project")
+            if key in request.query_params
+        }
+        queryset = self.get_queryset().filter(**issue_filters(params, "GET"))
+        if "started_at" in request.query_params:
+            date_terms = request.query_params["started_at"].split(",")
+            date_query = {}
+            date_filter(date_query, "started_at__date", date_terms)
+            queryset = queryset.filter(**date_query)
+        return queryset
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER], level="WORKSPACE")
     def list(self, request, slug):
         return self.paginate(
-            order_by="-created_at",
+            order_by="-started_at",
             request=request,
             queryset=self._filtered_queryset(request),
             on_results=lambda worklogs: IssueWorkLogTimesheetSerializer(worklogs, many=True).data,
@@ -113,12 +123,12 @@ class WorkspaceWorkLogViewSet(BaseViewSet):
             row["project_detail"] = projects.get(row["project"])
 
         by_date = list(
-            worklogs.values("created_at__date")
+            worklogs.values("started_at__date")
             .annotate(total_minutes=Sum("duration"), worklog_count=Count("id"))
-            .order_by("-created_at__date")
+            .order_by("-started_at__date")
         )
         for row in by_date:
-            day = row.pop("created_at__date")
+            day = row.pop("started_at__date")
             row["date"] = day.isoformat() if hasattr(day, "isoformat") else str(day)
 
         return Response(

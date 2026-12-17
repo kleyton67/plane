@@ -16,6 +16,7 @@ import type {
   TIssueRelationTypes,
   TIssueServiceType,
   TIssueWorkLog,
+  TIssueWorkLogPayload,
   TWorkItemWidgets,
 } from "@plane/types";
 // plane web store
@@ -343,18 +344,14 @@ export class IssueDetail implements IIssueDetail {
   addWorkLogs = (issueId: string, worklogs: TIssueWorkLog[]) => this.worklog.addWorkLogs(issueId, worklogs);
   fetchWorkLogs = async (workspaceSlug: string, projectId: string, issueId: string) =>
     this.worklog.fetchWorkLogs(workspaceSlug, projectId, issueId);
-  createWorkLog = async (
-    workspaceSlug: string,
-    projectId: string,
-    issueId: string,
-    data: { duration: number; description?: string }
-  ) => this.worklog.createWorkLog(workspaceSlug, projectId, issueId, data);
+  createWorkLog = async (workspaceSlug: string, projectId: string, issueId: string, data: TIssueWorkLogPayload) =>
+    this.worklog.createWorkLog(workspaceSlug, projectId, issueId, data);
   updateWorkLog = async (
     workspaceSlug: string,
     projectId: string,
     issueId: string,
     worklogId: string,
-    data: { duration?: number; description?: string }
+    data: Partial<TIssueWorkLogPayload>
   ) => this.worklog.updateWorkLog(workspaceSlug, projectId, issueId, worklogId, data);
   removeWorkLog = async (workspaceSlug: string, projectId: string, issueId: string, worklogId: string) =>
     this.worklog.removeWorkLog(workspaceSlug, projectId, issueId, worklogId);

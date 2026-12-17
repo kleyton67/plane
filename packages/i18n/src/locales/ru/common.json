@@ -565,7 +565,8 @@
       },
       "required": "Это поле обязательно",
       "entity_required": "{entity} обязательно",
-      "restricted_entity": "{entity} ограничен"
+      "restricted_entity": "{entity} ограничен",
+      "invalid_time_range": "Время окончания должно быть позже времени начала, а интервал не может превышать 24 часа."
     },
     "update_link": "обновить ссылку",
     "attach": "Прикрепить",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Переключить макет просмотра",
     "options": "Опции",
     "duration": "Продолжительность",
+    "start_time": "Время начала",
+    "end_time": "Время окончания",
     "today": "Сегодня",
     "week": "Неделя",
     "month": "Месяц",

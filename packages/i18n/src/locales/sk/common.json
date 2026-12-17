@@ -565,7 +565,8 @@
       },
       "required": "Toto pole je povinné",
       "entity_required": "{entity} je povinná",
-      "restricted_entity": "{entity} je obmedzený"
+      "restricted_entity": "{entity} je obmedzený",
+      "invalid_time_range": "Čas ukončenia musí byť neskorší ako čas začiatku a interval môže byť najviac 24 hodín."
     },
     "update_link": "Aktualizovať odkaz",
     "attach": "Pripojiť",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Prepnúť rozloženie náhľadu",
     "options": "Možnosti",
     "duration": "Trvanie",
+    "start_time": "Čas začiatku",
+    "end_time": "Čas ukončenia",
     "today": "Dnes",
     "week": "Týždeň",
     "month": "Mesiac",

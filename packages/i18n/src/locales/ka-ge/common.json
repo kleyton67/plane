@@ -565,7 +565,8 @@
       },
       "required": "ეს ველი სავალდებულოა",
       "entity_required": "{entity} სავალდებულოა",
-      "restricted_entity": "{entity} შეზღუდულია"
+      "restricted_entity": "{entity} შეზღუდულია",
+      "invalid_time_range": "დასრულების დრო უნდა იყოს დაწყების დროზე გვიან, ხოლო ინტერვალი შეიძლება იყოს მაქსიმუმ 24 საათი."
     },
     "update_link": "ბმულის განახლება",
     "attach": "მიმაგრება",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "გვერდითი ხედის განლაგების გადართვა",
     "options": "ვარიანტები",
     "duration": "ხანგრძლივობა",
+    "start_time": "დაწყების დრო",
+    "end_time": "დასრულების დრო",
     "today": "დღეს",
     "week": "კვირა",
     "month": "თვე",

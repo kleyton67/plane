@@ -565,7 +565,8 @@
       },
       "required": "Dieses Feld ist erforderlich",
       "entity_required": "{entity} ist erforderlich",
-      "restricted_entity": "{entity} ist eingeschränkt"
+      "restricted_entity": "{entity} ist eingeschränkt",
+      "invalid_time_range": "Die Endzeit muss nach der Startzeit liegen und der Zeitraum darf höchstens 24 Stunden betragen."
     },
     "update_link": "Link aktualisieren",
     "attach": "Anhängen",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Vorschau-Layout umschalten",
     "options": "Optionen",
     "duration": "Dauer",
+    "start_time": "Startzeit",
+    "end_time": "Endzeit",
     "today": "Heute",
     "week": "Woche",
     "month": "Monat",

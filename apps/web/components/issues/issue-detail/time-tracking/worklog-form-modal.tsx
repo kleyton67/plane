@@ -21,48 +21,81 @@ import {
 import { InputField } from "@makeplane/propel/components/input-field";
 import { TextAreaField } from "@makeplane/propel/components/text-area-field";
 import { useTranslation } from "@plane/i18n";
+import type { TIssueWorkLogPayload } from "@plane/types";
 import { formatDuration } from "@plane/utils";
+// local imports
+import { fromDateTimeLocalInput, getWorklogMinutes, toDateTimeLocalInput } from "./helpers";
 
 type Props = {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: { duration: number; description: string }) => Promise<void>;
-  initialDuration?: number;
+  onSubmit: (data: TIssueWorkLogPayload & { description: string }) => Promise<void>;
+  initialStartedAt?: string;
+  initialEndedAt?: string;
   initialDescription?: string;
   isEditing?: boolean;
 };
 
 export const WorkLogFormModal = observer(function WorkLogFormModal(props: Props) {
-  const { isOpen, onClose, onSubmit, initialDuration = 0, initialDescription = "", isEditing = false } = props;
+  const {
+    isOpen,
+    onClose,
+    onSubmit,
+    initialStartedAt,
+    initialEndedAt,
+    initialDescription = "",
+    isEditing = false,
+  } = props;
   // states
-  const [duration, setDuration] = useState(String(initialDuration || ""));
+  const [startedAt, setStartedAt] = useState("");
+  const [endedAt, setEndedAt] = useState("");
   const [description, setDescription] = useState(initialDescription);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [startError, setStartError] = useState<string | undefined>(undefined);
+  const [endError, setEndError] = useState<string | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // i18n
   const { t } = useTranslation();
 
   useEffect(() => {
     if (!isOpen) return;
-    setDuration(initialDuration ? String(initialDuration) : "");
+    setStartedAt(initialStartedAt ? toDateTimeLocalInput(initialStartedAt) : "");
+    setEndedAt(initialEndedAt ? toDateTimeLocalInput(initialEndedAt) : "");
     setDescription(initialDescription);
-    setError(undefined);
+    setStartError(undefined);
+    setEndError(undefined);
     setIsSubmitting(false);
-  }, [initialDuration, initialDescription, isOpen]);
+  }, [initialStartedAt, initialEndedAt, initialDescription, isOpen]);
 
-  const minutes = Number(duration);
+  const startedAtIso = fromDateTimeLocalInput(startedAt);
+  const endedAtIso = fromDateTimeLocalInput(endedAt);
+  const minutes = startedAtIso && endedAtIso ? getWorklogMinutes(startedAtIso, endedAtIso) : 0;
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!Number.isFinite(minutes) || minutes < 1) {
-      setError(t("common.errors.required"));
+    setStartError(undefined);
+    setEndError(undefined);
+    if (!startedAtIso) {
+      setStartError(t("common.errors.required"));
+      return;
+    }
+    if (!endedAtIso) {
+      setEndError(t("common.errors.required"));
+      return;
+    }
+    if (minutes <= 0 || minutes > 1440) {
+      setEndError(t("common.errors.invalid_time_range"));
       return;
     }
     setIsSubmitting(true);
     try {
-      await onSubmit({ duration: Math.round(minutes), description: description.trim() });
+      await onSubmit({
+        started_at: startedAtIso,
+        ended_at: endedAtIso,
+        description: description.trim(),
+      });
       onClose();
     } catch {
-      setError(t("common.errors.default.message"));
+      setEndError(t("common.errors.default.message"));
     } finally {
       setIsSubmitting(false);
     }
@@ -84,22 +117,36 @@ export const WorkLogFormModal = observer(function WorkLogFormModal(props: Props)
               </DialogHeading>
             </DialogHeader>
             <DialogBody render={<div className="space-y-4" />}>
-              <InputField
-                size="lg"
-                orientation="vertical"
-                id="worklog-duration"
-                type="number"
-                min={1}
-                max={1440}
-                label={t("common.duration")}
-                hint={minutes > 0 ? formatDuration(minutes * 60) : undefined}
-                value={duration}
-                onChange={(event) => {
-                  setDuration(event.target.value);
-                  setError(undefined);
-                }}
-                error={error}
-              />
+              <div className="grid grid-cols-2 gap-3">
+                <InputField
+                  size="lg"
+                  orientation="vertical"
+                  id="worklog-started-at"
+                  type="datetime-local"
+                  label={t("common.start_time")}
+                  value={startedAt}
+                  onChange={(event) => {
+                    setStartedAt(event.target.value);
+                    setStartError(undefined);
+                    setEndError(undefined);
+                  }}
+                  error={startError}
+                />
+                <InputField
+                  size="lg"
+                  orientation="vertical"
+                  id="worklog-ended-at"
+                  type="datetime-local"
+                  label={t("common.end_time")}
+                  hint={minutes > 0 ? formatDuration(minutes * 60) : undefined}
+                  value={endedAt}
+                  onChange={(event) => {
+                    setEndedAt(event.target.value);
+                    setEndError(undefined);
+                  }}
+                  error={endError}
+                />
+              </div>
               <TextAreaField
                 size="lg"
                 resize="none"

@@ -565,7 +565,8 @@
       },
       "required": "Bu alan gereklidir",
       "entity_required": "{entity} gereklidir",
-      "restricted_entity": "{entity} kısıtlanmıştır"
+      "restricted_entity": "{entity} kısıtlanmıştır",
+      "invalid_time_range": "Bitiş saati başlangıç saatinden sonra olmalıdır ve aralık en fazla 24 saat olabilir."
     },
     "update_link": "Bağlantıyı güncelle",
     "attach": "Ekle",
@@ -583,6 +584,8 @@
     "toggle_peek_view_layout": "Yan görünüm düzenini değiştir",
     "options": "Seçenekler",
     "duration": "Süre",
+    "start_time": "Başlangıç saati",
+    "end_time": "Bitiş saati",
     "today": "Bugün",
     "week": "Hafta",
     "month": "Ay",
