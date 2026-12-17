@@ -8,13 +8,15 @@ import logging
 from datetime import timedelta
 
 # Third party imports
-from celery import Celery
+from celery import Celery, Task
+from kombu.exceptions import OperationalError
 from pythonjsonlogger.json import JsonFormatter
 from celery.signals import after_setup_logger, after_setup_task_logger
 from celery.schedules import crontab, schedule
 
 # Module imports
 from plane.settings.redis import redis_instance
+from plane.utils.exception_logger import log_exception
 
 # Set the default Django settings module for the 'celery' program.
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "plane.settings.production")
@@ -37,7 +39,24 @@ def _get_metrics_push_interval_minutes() -> int:
 
 METRICS_PUSH_INTERVAL_MINUTES = _get_metrics_push_interval_minutes()
 
-app = Celery("plane")
+class PlaneTask(Task):
+    """Celery task that treats enqueueing as best-effort.
+
+    Foreground API requests call ``.delay()`` for side effects such as recent
+    visits and activity logs. If the broker is temporarily unavailable, those
+    requests must still succeed: log the failure and skip the async side effect
+    instead of returning 500 to the user.
+    """
+
+    def apply_async(self, *args, **kwargs):
+        try:
+            return super().apply_async(*args, **kwargs)
+        except (OperationalError, ConnectionError, OSError) as exc:
+            log_exception(exc)
+            return None
+
+
+app = Celery("plane", task_cls=PlaneTask)
 
 # Using a string here means the worker will not have to
 # pickle the object when using Windows.
