@@ -23,6 +23,7 @@ from plane.db.models import (
     Issue,
     IssueActivity,
     IssueComment,
+    IssueAssignee,
     IssueReaction,
     IssueSubscriber,
     Label,
@@ -610,7 +611,9 @@ def create_issue_activity(
     issue_activity.actor_id = issue.created_by_id
     issue_activity.save(update_fields=["created_at", "actor_id"])
     requested_data = json.loads(requested_data) if requested_data is not None else None
-    if requested_data.get("assignee_ids") is not None:
+    if requested_data and (
+        requested_data.get("assignee_ids") is not None or requested_data.get("assignees") is not None
+    ):
         track_assignees(
             requested_data,
             current_instance,
@@ -621,6 +624,8 @@ def create_issue_activity(
             issue_activities,
             epoch,
         )
+    # Also cover the default assignee, which is not part of requested_data.
+    subscribe_issue_assignees(issue_id, project_id, workspace_id)
 
 
 def update_issue_activity(
@@ -1546,6 +1551,38 @@ def create_intake_activity(
                 new_value=status_dict.get(requested_data.get("status")),
             )
         )
+
+
+def subscribe_issue_assignees(issue_id, project_id, workspace_id):
+    """Make sure every active assignee is subscribed to the issue.
+
+    Assignment can happen outside ``requested_data`` (e.g. the project default
+    assignee on create) so read the actual relations instead of relying on the
+    payload diff. Existing subscribers are left untouched.
+    """
+    subscribed_ids = set(
+        IssueSubscriber.objects.filter(issue_id=issue_id, project_id=project_id).values_list(
+            "subscriber_id", flat=True
+        )
+    )
+    assignee_ids = (
+        IssueAssignee.objects.filter(issue_id=issue_id, project_id=project_id)
+        .exclude(assignee_id__in=subscribed_ids)
+        .values_list("assignee_id", flat=True)
+    )
+    bulk_subscribers = [
+        IssueSubscriber(
+            subscriber_id=assignee_id,
+            issue_id=issue_id,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            created_by_id=assignee_id,
+            updated_by_id=assignee_id,
+        )
+        for assignee_id in set(assignee_ids)
+    ]
+    if bulk_subscribers:
+        IssueSubscriber.objects.bulk_create(bulk_subscribers, batch_size=10, ignore_conflicts=True)
 
 
 # Receive message from room group

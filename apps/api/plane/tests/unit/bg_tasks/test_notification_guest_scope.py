@@ -168,7 +168,9 @@ def test_description_mention_skips_guest_on_other_members_work_item(project, mak
 
 
 @pytest.mark.parametrize("other_subscriber", [True, False])
-def test_description_mention_emails_only_the_mentioned_user(project, make_member, create_user, other_subscriber):
+def test_description_update_notifies_subscribers_and_mentioned_user(
+    project, make_member, create_user, other_subscriber
+):
     guest, member = make_member(GUEST), make_member(MEMBER)
     issue = _make_issue(project, create_user)
     if other_subscriber:
@@ -180,7 +182,11 @@ def test_description_mention_emails_only_the_mentioned_user(project, make_member
     # Foreign keys are deferred; check now so a receiver that isn't a user fails here, not at teardown
     connection.check_constraints()
     receivers = set(EmailNotificationLog.objects.filter(entity_identifier=issue.id).values_list("receiver", flat=True))
-    assert receivers == {member.id}
+    expected = {member.id, watcher.id} if other_subscriber else {member.id}
+    assert receivers == expected
+    assert Notification.objects.filter(receiver=member, entity_identifier=issue.id).exists()
+    if other_subscriber:
+        assert Notification.objects.filter(receiver=watcher, entity_identifier=issue.id).exists()
 
 
 def test_existing_guest_subscription_gets_nothing_on_later_comment(project, make_member, create_user):

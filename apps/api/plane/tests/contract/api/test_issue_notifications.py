@@ -133,3 +133,20 @@ class TestIssueNotificationContract:
         kwargs = mock_issue_activity.delay.call_args.kwargs
         assert kwargs["type"] == "issue.activity.updated"
         assert kwargs["notification"] is True
+
+
+    @pytest.mark.django_db
+    def test_create_comment_via_external_api_triggers_notification(
+        self, api_key_client, workspace, project, create_issue
+    ):
+        """Adding a comment through the external API notifies issue subscribers."""
+        url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/issues/{create_issue.id}/comments/"
+
+        with patch("plane.api.views.issue.issue_activity") as mock_issue_activity:
+            response = api_key_client.post(url, {"comment_html": "<p>Hello</p>"}, format="json")
+
+        assert response.status_code == status.HTTP_201_CREATED, getattr(response, "data", None)
+        mock_issue_activity.delay.assert_called_once()
+        kwargs = mock_issue_activity.delay.call_args.kwargs
+        assert kwargs["type"] == "comment.activity.created"
+        assert kwargs["notification"] is True

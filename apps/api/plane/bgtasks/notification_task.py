@@ -330,10 +330,6 @@ def notifications(
                     if issue_activity.get("issue_detail").get("id") != issue_id:
                         continue
 
-                    # Do not send notification for description update
-                    if issue_activity.get("field") == "description":
-                        continue
-
                     # Check if the value should be sent or not
                     send_email = False
                     if issue_activity.get("field") == "state" and preference.state_change:
